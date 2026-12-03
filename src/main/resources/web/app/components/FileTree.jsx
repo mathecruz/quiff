@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { fileName, fileStatus } from './api.js';
 import { Octicon, icons } from './Octicon.jsx';
+import { currentFileIndex } from './DiffView.jsx';
 
 // Folder tree like GitHub's: chains of single-child folders collapse into one row.
 function buildTree(files) {
@@ -20,7 +21,7 @@ function buildTree(files) {
 // Rows stay flat and are indented with padding, like the original tree. Collapsed folders skip their descendants;
 // while filtering, folders are hidden and every matching file shows regardless of collapsed state.
 function rows(node, depth, path, props) {
-  const { query, viewed, onSelect, collapsed, onToggle } = props;
+  const { query, viewed, selected, onSelect, collapsed, onToggle } = props;
   const indent = { paddingLeft: `${8 + depth * 14}px` };
   const out = [];
   for (let [name, child] of [...node.dirs].sort(([a], [b]) => a.localeCompare(b))) {
@@ -47,7 +48,7 @@ function rows(node, depth, path, props) {
     const full = fileName(file);
     if (!full.toLowerCase().includes(query)) continue;
     out.push(
-      <div key={index} class={'node file' + (viewed.has(index) ? ' viewed' : '')} style={indent} title={full} onClick={() => onSelect(index)}>
+      <div key={index} class={'node file' + (viewed.has(index) ? ' viewed' : '') + (selected === index ? ' selected' : '')} style={indent} title={full} onClick={() => onSelect(index)}>
         <span class={'status s-' + fileStatus(file)}></span><Octicon icon={icons.file} /><span class="name">{name}</span>
         <span class="stat"><span class="add">+{file.addedLines}</span> <span class="del">−{file.deletedLines}</span></span>
       </div>
@@ -65,10 +66,50 @@ export function FileTree({ files, filter, onFilter, viewed, onSelect }) {
     if (!next.delete(dir)) next.add(dir);
     return next;
   });
+
+  // The highlighted file: the last one clicked in the tree or located with the target button.
+  const [selected, setSelected] = useState(null);
+  useEffect(() => setSelected(null), [files]);
+  const select = index => {
+    setSelected(index);
+    onSelect(index);
+  };
+
+  // Like IntelliJ's "Select Opened File": reveal the file being read, expanding its folders and clearing a filter
+  // that hides it. Only the tree scrolls, once the row is rendered, keeping the row clear of the sticky header.
+  const nav = useRef();
+  const [reveals, setReveals] = useState(0);
+  const locate = () => {
+    const index = currentFileIndex(files.length);
+    if (index < 0) return;
+    const path = fileName(files[index]);
+    if (!path.toLowerCase().includes(filter.toLowerCase())) onFilter('');
+    const parts = path.split('/');
+    setCollapsed(previous => {
+      const next = new Set(previous);
+      for (let i = 1; i < parts.length; i++) next.delete(parts.slice(0, i).join('/'));
+      return next;
+    });
+    setSelected(index);
+    setReveals(n => n + 1);
+  };
+  useEffect(() => {
+    const row = nav.current.querySelector('.node.selected');
+    if (!reveals || !row) return;
+    const top = nav.current.querySelector('.tree-header').getBoundingClientRect().bottom;
+    const bottom = nav.current.getBoundingClientRect().bottom, rect = row.getBoundingClientRect();
+    if (rect.top < top || rect.bottom > bottom) nav.current.scrollTop += rect.top - top - (bottom - top - rect.height) / 2;
+  }, [reveals]);
+
   return (
-    <nav class="tree">
-      <input class="tree-filter" placeholder="Filter files…" value={filter} onInput={e => onFilter(e.currentTarget.value)} />
-      <div>{rows(tree, 0, '', { query: filter.toLowerCase(), viewed, onSelect, collapsed, onToggle })}</div>
+    <nav class="tree" ref={nav}>
+      <div class="tree-header">
+        <input class="tree-filter" placeholder="Filter files…" value={filter} onInput={e => onFilter(e.currentTarget.value)} />
+        <button class="tree-locate" title="Select current file in the tree" disabled={!files.length} onClick={locate}>
+          <Octicon icon={icons.crosshairs} />
+        </button>
+      </div>
+      <div>{rows(tree, 0, '', { query: filter.toLowerCase(), viewed, selected, onSelect: select, collapsed, onToggle })}</div>
     </nav>
   );
 }

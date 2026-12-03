@@ -15,6 +15,15 @@ export function diffId(index) {
   return 'file-' + index;
 }
 
+// The file being read: the first diff that still reaches below the navbar, where its sticky header sits. -1 if none.
+export function currentFileIndex(count) {
+  const navbar = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--nav-h'));
+  for (let index = 0; index < count; index++) {
+    if (document.getElementById(diffId(index))?.getBoundingClientRect().bottom > navbar + 1) return index;
+  }
+  return -1;
+}
+
 // diff2html draws into the container itself, so Preact never renders children here.
 export function DiffView({ index, file, head, onViewed }) {
   const container = useRef();
