@@ -1,4 +1,4 @@
-import { useMemo } from 'preact/hooks';
+import { useMemo, useState } from 'preact/hooks';
 import { fileName, fileStatus } from './api.js';
 
 // Folder tree like GitHub's: chains of single-child folders collapse into one row.
@@ -16,9 +16,10 @@ function buildTree(files) {
   return root;
 }
 
-// Rows stay flat and are indented with padding, like the original tree. While filtering, only matching files show.
+// Rows stay flat and are indented with padding, like the original tree. Collapsed folders skip their descendants;
+// while filtering, folders are hidden and every matching file shows regardless of collapsed state.
 function rows(node, depth, path, props) {
-  const { query, viewed, onSelect } = props;
+  const { query, viewed, onSelect, collapsed, onToggle } = props;
   const indent = { paddingLeft: `${8 + depth * 14}px` };
   const out = [];
   for (let [name, child] of [...node.dirs].sort(([a], [b]) => a.localeCompare(b))) {
@@ -27,8 +28,17 @@ function rows(node, depth, path, props) {
       name += '/' + next;
       child = grandchild;
     }
-    if (!query) out.push(<div key={'dir:' + path + name} class="node dir" style={indent}>📁 <span class="name">{name}</span></div>);
-    out.push(...rows(child, depth + 1, path + name + '/', props));
+    const dir = path + name;
+    const open = !collapsed.has(dir);
+    if (!query) {
+      out.push(
+        <div key={'dir:' + dir} class="node dir" style={indent} title={dir} onClick={() => onToggle(dir)}>
+          <span class="chevron">{open ? '▾' : '▸'}</span>{open ? '📂' : '📁'} <span class="name">{name}</span>
+        </div>
+      );
+      if (!open) continue;
+    }
+    out.push(...rows(child, depth + 1, dir + '/', props));
   }
   for (const { name, file, index } of [...node.files].sort((a, b) => a.name.localeCompare(b.name))) {
     const full = fileName(file);
@@ -45,10 +55,17 @@ function rows(node, depth, path, props) {
 
 export function FileTree({ files, filter, onFilter, viewed, onSelect }) {
   const tree = useMemo(() => buildTree(files), [files]);
+  // Paths of collapsed folders; folders start expanded and stay collapsed across base/compare changes.
+  const [collapsed, setCollapsed] = useState(new Set());
+  const onToggle = dir => setCollapsed(previous => {
+    const next = new Set(previous);
+    if (!next.delete(dir)) next.add(dir);
+    return next;
+  });
   return (
     <nav class="tree">
       <input class="tree-filter" placeholder="Filter files…" value={filter} onInput={e => onFilter(e.currentTarget.value)} />
-      <div>{rows(tree, 0, '', { query: filter.toLowerCase(), viewed, onSelect })}</div>
+      <div>{rows(tree, 0, '', { query: filter.toLowerCase(), viewed, onSelect, collapsed, onToggle })}</div>
     </nav>
   );
 }

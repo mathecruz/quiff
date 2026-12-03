@@ -54,7 +54,8 @@ button:hover { background: var(--hover); }
 .tree-filter { margin: 0 8px 8px; width: calc(100% - 16px); padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; }
 .node { display: flex; align-items: center; gap: 6px; padding: 2px 8px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .node:hover { background: var(--hover); }
-.node.dir { color: var(--fg-muted); cursor: default; }
+.node.dir { color: var(--fg-muted); }
+.node .chevron { width: 10px; flex: none; text-align: center; }
 .node.viewed .name { color: var(--fg-muted); text-decoration: line-through; }
 .node .name { overflow: hidden; text-overflow: ellipsis; }
 .node .stat { margin-left: auto; font-size: 11px; }
