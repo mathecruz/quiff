@@ -2,13 +2,14 @@
 import {
   'chevron-down' as chevronDown,
   'chevron-right' as chevronRight,
+  crosshairs,
   file,
   'file-directory-fill' as folder,
   'file-directory-open-fill' as folderOpen,
   sync,
 } from '@primer/octicons/build/data.json';
 
-export const icons = { chevronDown, chevronRight, file, folder, folderOpen, sync };
+export const icons = { chevronDown, chevronRight, crosshairs, file, folder, folderOpen, sync };
 
 // Renders the 16px version in the current text color, so icons follow the light and dark themes.
 export function Octicon({ icon, class: className = '' }) {

@@ -50,10 +50,15 @@ button:hover { background: var(--hover); }
 .commit .meta { color: var(--fg-muted); font-size: 12px; }
 .sha { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: var(--fg-muted); }
 .layout { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px; align-items: start; }
-.tree { position: sticky; top: calc(var(--nav-h) + 12px); max-height: calc(100vh - var(--nav-h) - 24px); overflow: auto; border: 1px solid var(--border); border-radius: 6px; padding: 8px 0; font-size: 13px; }
-.tree-filter { margin: 0 8px 8px; width: calc(100% - 16px); padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; }
+.tree { position: sticky; top: calc(var(--nav-h) + 12px); max-height: calc(100vh - var(--nav-h) - 24px); overflow: auto; border: 1px solid var(--border); border-radius: 6px; padding: 0 0 8px; font-size: 13px; }
+/* Stays at the top while the tree scrolls, so the filter and the target button are always reachable. */
+.tree-header { position: sticky; top: 0; z-index: 1; display: flex; gap: 6px; padding: 8px; background: var(--bg); }
+.tree-filter { flex: 1; min-width: 0; padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; }
 .node { display: flex; align-items: center; gap: 6px; padding: 2px 8px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tree-locate { display: flex; align-items: center; padding: 4px 8px; color: var(--fg-muted); }
+.tree-locate:disabled { cursor: default; opacity: 0.5; }
 .node:hover { background: var(--hover); }
+.node.selected { background: var(--hover); box-shadow: inset 2px 0 var(--accent); }
 .node.dir { color: var(--fg-muted); }
 .octicon { flex: none; vertical-align: text-bottom; }
 .node .octicon { color: var(--fg-muted); }
