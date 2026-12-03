@@ -25,7 +25,7 @@ export function currentFileIndex(count) {
 }
 
 // diff2html draws into the container itself, so Preact never renders children here.
-export function DiffView({ index, file, head, onViewed }) {
+export function DiffView({ index, file, head, viewed, onViewed }) {
   const container = useRef();
   useEffect(() => {
     const ui = new Diff2HtmlUI(container.current, [file], CONFIG);
@@ -33,8 +33,11 @@ export function DiffView({ index, file, head, onViewed }) {
     ui.highlightCode();
     const wrapper = container.current.querySelector('.d2h-file-wrapper');
     addExpanders(file, wrapper, head, ui.hljs);
-    // Mirror diff2html's "Viewed" checkbox in the tree.
-    wrapper.querySelector('.d2h-file-collapse-input')?.addEventListener('change', e => onViewed(index, e.target.checked));
+    // Mirror diff2html's "Viewed" checkbox in the tree. A file restored as viewed is clicked like a user would,
+    // so diff2html also collapses it.
+    const checkbox = wrapper.querySelector('.d2h-file-collapse-input');
+    checkbox?.addEventListener('change', e => onViewed(index, e.target.checked));
+    if (viewed && checkbox && !checkbox.checked) checkbox.click();
   }, [file, head]);
   return <div id={diffId(index)} ref={container} />;
 }
