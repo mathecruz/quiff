@@ -69,7 +69,7 @@ git quiff develop
 ```bash
 cd ~/workspace/quiff
 git pull
-mvn package
+make          # same as mvn package -DskipTests; `make test` also runs the tests
 ```
 
 ## Develop
