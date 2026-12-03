@@ -8,6 +8,8 @@ import java.nio.file.InvalidPathException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -36,6 +38,11 @@ public class CompareResource {
 
     private static final String FIELD = "\u001f";
     private static final String RECORD = "\u001e";
+
+    // Served by /api/raw; any other file is shown as plain text, like GitHub's "Raw" button.
+    private static final Map<String, String> RAW_TYPES = Map.of(
+            "png", "image/png", "jpg", "image/jpeg", "jpeg", "image/jpeg", "gif", "image/gif",
+            "webp", "image/webp", "svg", "image/svg+xml", "ico", "image/x-icon", "pdf", "application/pdf");
 
     @Inject
     Git git;
@@ -92,22 +99,40 @@ public class CompareResource {
     @GET
     @Path("/file")
     public FileContent file(@QueryParam("ref") String ref, @QueryParam("path") String path) {
-        java.nio.file.Path file = repoPath(path);
-        String content;
-        if (WORKTREE.equals(ref)) {
-            content = readWorktreeFile(file);
-        } else {
-            String relative = git.repo().relativize(file).toString().replace('\\', '/');
-            String blob = git.run(Set.of(0, 1, 128), "rev-parse", "--verify", "--quiet", "--end-of-options",
-                    resolve(ref) + ":" + relative).strip();
-            if (blob.isEmpty()) {
-                throw new NotFoundException("No " + path + " in " + ref);
-            }
-            content = git.run("cat-file", "blob", blob);
-        }
+        String content = new String(content(ref, path), StandardCharsets.UTF_8);
         // Split on \n only, like git numbers lines; a trailing newline does not start another line.
         String body = content.endsWith("\n") ? content.substring(0, content.length() - 1) : content;
         return new FileContent(content.isEmpty() ? List.of() : List.of(body.split("\n", -1)));
+    }
+
+    /**
+     * Raw bytes of a file, for images and links in rendered Markdown. The sandbox CSP keeps an SVG or HTML file
+     * from running scripts when it is opened directly.
+     */
+    @GET
+    @Path("/raw")
+    public Response raw(@QueryParam("ref") String ref, @QueryParam("path") String path) {
+        String name = path == null ? "" : path.toLowerCase(Locale.ROOT);
+        String type = RAW_TYPES.getOrDefault(name.substring(name.lastIndexOf('.') + 1), "text/plain; charset=utf-8");
+        return Response.ok(content(ref, path), type)
+                .header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
+                .header("X-Content-Type-Options", "nosniff")
+                .build();
+    }
+
+    /** A file at a commit, or on disk for {@link #WORKTREE}. */
+    private byte[] content(String ref, String path) {
+        java.nio.file.Path file = repoPath(path);
+        if (WORKTREE.equals(ref)) {
+            return readWorktreeFile(file);
+        }
+        String relative = git.repo().relativize(file).toString().replace('\\', '/');
+        String blob = git.run(Set.of(0, 1, 128), "rev-parse", "--verify", "--quiet", "--end-of-options",
+                resolve(ref) + ":" + relative).strip();
+        if (blob.isEmpty()) {
+            throw new NotFoundException("No " + path + " in " + ref);
+        }
+        return git.runBytes(Set.of(0), "cat-file", "blob", blob);
     }
 
     // Paths come from the browser too: only accept files inside the repository.
@@ -126,7 +151,7 @@ public class CompareResource {
         }
     }
 
-    private String readWorktreeFile(java.nio.file.Path file) {
+    private byte[] readWorktreeFile(java.nio.file.Path file) {
         try {
             if (!Files.isRegularFile(file)) {
                 throw new NotFoundException("No such file: " + git.repo().relativize(file));
@@ -135,7 +160,7 @@ public class CompareResource {
             if (!file.toRealPath().startsWith(git.repo().toRealPath())) {
                 throw new BadRequestException("Path outside the repository: " + git.repo().relativize(file));
             }
-            return new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
+            return Files.readAllBytes(file);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

@@ -15,7 +15,7 @@ function hunkBounds(block) {
   return { oldBefore, newBefore, oldAfter: oldBefore + oldCount + 1, newAfter: newBefore + newCount + 1 };
 }
 
-function highlight(hljs, text, lang) {
+export function highlight(hljs, text, lang) {
   if (!hljs) return esc(text);
   try {
     return hljs.highlight(text, { language: hljs.getLanguage(lang) ? lang : 'plaintext', ignoreIllegals: true }).value;

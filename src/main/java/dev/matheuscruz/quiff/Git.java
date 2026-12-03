@@ -32,24 +32,29 @@ public class Git {
         return run(Set.of(0), args);
     }
 
+    public String run(Set<Integer> okExitCodes, String... args) {
+        return new String(runBytes(okExitCodes, args), StandardCharsets.UTF_8);
+    }
+
     /**
      * Runs git without a shell, so arguments are never interpreted. Some commands signal "differences found"
      * with a non-zero exit code (e.g. {@code diff --no-index} returns 1), hence {@code okExitCodes}.
      */
-    public String run(Set<Integer> okExitCodes, String... args) {
+    public byte[] runBytes(Set<Integer> okExitCodes, String... args) {
         List<String> command = new ArrayList<>(List.of("git", "-C", repo.toString(), "-c", "core.quotePath=false"));
         command.addAll(List.of(args));
         try {
             Process process = new ProcessBuilder(command).start();
             // Drain stderr concurrently so a chatty command cannot block on a full pipe.
-            CompletableFuture<String> stderr = CompletableFuture.supplyAsync(() -> read(process.getErrorStream()));
-            String stdout = read(process.getInputStream());
+            CompletableFuture<byte[]> stderr = CompletableFuture.supplyAsync(() -> read(process.getErrorStream()));
+            byte[] stdout = read(process.getInputStream());
             if (!process.waitFor(60, TimeUnit.SECONDS)) {
                 process.destroyForcibly();
                 throw new GitException("git timed out: " + String.join(" ", args));
             }
             if (!okExitCodes.contains(process.exitValue())) {
-                throw new GitException("git " + String.join(" ", args) + " failed: " + stderr.join().strip());
+                throw new GitException("git " + String.join(" ", args) + " failed: "
+                        + new String(stderr.join(), StandardCharsets.UTF_8).strip());
             }
             return stdout;
         } catch (IOException e) {
@@ -60,9 +65,9 @@ public class Git {
         }
     }
 
-    private static String read(InputStream in) {
+    private static byte[] read(InputStream in) {
         try (in) {
-            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+            return in.readAllBytes();
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

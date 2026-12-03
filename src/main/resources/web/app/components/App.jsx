@@ -71,7 +71,7 @@ export function App() {
   if (error) diff = <div class="error">{error.message}</div>;
   else if (loading) diff = <div class="empty">Loading…</div>;
   else if (files && !files.length) diff = <div class="empty">No changes between these refs.</div>;
-  else if (files) diff = files.map((file, index) => <DiffView key={index} index={index} file={file} head={data.head} viewed={viewed.has(index)} onViewed={onViewed} />);
+  else if (files) diff = files.map((file, index) => <DiffView key={index} index={index} file={file} head={data.head} base={data.mergeBase} viewed={viewed.has(index)} onViewed={onViewed} />);
 
   // Both panels stay mounted so switching tabs keeps expanded context and "Viewed" checkboxes.
   const tabButton = (name, label, count) => (
