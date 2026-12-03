@@ -19,6 +19,12 @@ import io.quarkus.test.junit.QuarkusTest;
 class CompareResourceTest {
 
     @Test
+    void page_loads_the_bundled_frontend_without_a_cdn() {
+        given().get("/").then().statusCode(200)
+                .body(allOf(containsString("/static/bundle/app-"), not(containsString("cdn.jsdelivr.net"))));
+    }
+
+    @Test
     void refs_list_branches_and_default_base() {
         given().get("/api/refs").then().statusCode(200)
                 .body("current", is("feature"))
