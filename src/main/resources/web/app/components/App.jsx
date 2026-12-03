@@ -1,0 +1,96 @@
+import { useEffect, useState } from 'preact/hooks';
+import { parse } from 'diff2html';
+import { WORKTREE, api } from './api.js';
+import { RefPicker, pickRef } from './RefPicker.jsx';
+import { Summary } from './Summary.jsx';
+import { Commits } from './Commits.jsx';
+import { FileTree } from './FileTree.jsx';
+import { DiffView, diffId } from './DiffView.jsx';
+
+const NO_FILES = [];
+
+function scrollToFile(index) {
+  document.getElementById(diffId(index))?.querySelector('.d2h-file-wrapper')?.scrollIntoView({ behavior: 'smooth' });
+}
+
+export function App() {
+  const [refs, setRefs] = useState(null);
+  // The selected base, compare and "Hide whitespace"; any change reloads the compare.
+  const [range, setRange] = useState(null);
+  const [reloads, setReloads] = useState(0);
+  // { data, files } once loaded; the previous result stays visible while the next one loads.
+  const [result, setResult] = useState({});
+  const [tab, setTab] = useState('files');
+  const [filter, setFilter] = useState('');
+  const [viewed, setViewed] = useState(new Set());
+
+  useEffect(() => {
+    api('/api/refs').then(refs => {
+      const params = new URLSearchParams(location.search);
+      document.title = 'quiff · ' + refs.repository;
+      setRefs(refs);
+      setRange({
+        base: pickRef(refs, params.get('base') || refs.defaultBase, false),
+        head: pickRef(refs, params.get('head') || WORKTREE, true),
+        ws: params.get('w') === 'true',
+      });
+    }).catch(error => setResult({ error }));
+  }, []);
+
+  useEffect(() => {
+    if (!range) return;
+    let stale = false;
+    const params = new URLSearchParams({ base: range.base, head: range.head });
+    if (range.ws) params.set('w', 'true');
+    history.replaceState(null, '', '?' + params);
+    setResult(r => ({ ...r, loading: true }));
+    api('/api/compare?' + params).then(data => {
+      if (stale) return;
+      setResult({ data, files: parse(data.diff, { matching: 'lines' }) });
+      setViewed(new Set());
+    }).catch(error => !stale && setResult({ error }));
+    return () => { stale = true; };
+  }, [range, reloads]);
+
+  const onViewed = (index, checked) => setViewed(previous => {
+    const next = new Set(previous);
+    if (checked) next.add(index);
+    else next.delete(index);
+    return next;
+  });
+
+  const { data, files, error, loading } = result;
+  let diff;
+  if (error) diff = <div class="error">{error.message}</div>;
+  else if (loading) diff = <div class="empty">Loading…</div>;
+  else if (files && !files.length) diff = <div class="empty">No changes between these refs.</div>;
+  else if (files) diff = files.map((file, index) => <DiffView key={index} index={index} file={file} head={data.head} onViewed={onViewed} />);
+
+  // Both panels stay mounted so switching tabs keeps expanded context and "Viewed" checkboxes.
+  const tabButton = (name, label, count) => (
+    <button class={'tab' + (tab === name ? ' active' : '')} onClick={() => setTab(name)}>
+      {label} <span class="counter">{count}</span>
+    </button>
+  );
+  return (
+    <div class="page">
+      <h1>Comparing changes {refs && <span class="lead">— {refs.repository}</span>}</h1>
+      <p class="lead">Choose two refs to see what changed. "Working tree" includes staged, unstaged and untracked files.</p>
+
+      {range && <RefPicker refs={refs} range={range} onChange={setRange} onRefresh={() => setReloads(n => n + 1)} />}
+
+      <Summary data={data} files={files} />
+
+      <div class="tabs">
+        {tabButton('commits', 'Commits', data?.commits.length ?? 0)}
+        {tabButton('files', 'Files changed', files?.length ?? 0)}
+      </div>
+
+      <section class={tab === 'commits' ? '' : 'hidden'}>{data && <Commits commits={data.commits} />}</section>
+      <section class={'layout' + (tab === 'files' ? '' : ' hidden')}>
+        <FileTree files={files ?? NO_FILES} filter={filter} onFilter={setFilter} viewed={viewed} onSelect={scrollToFile} />
+        <div>{diff}</div>
+      </section>
+    </div>
+  );
+}

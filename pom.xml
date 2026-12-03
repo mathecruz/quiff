@@ -15,6 +15,7 @@
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <quarkus.platform.version>3.40.1.2</quarkus.platform.version>
     <surefire-plugin.version>3.5.4</surefire-plugin.version>
+    <quarkus-web-bundler.version>3.0.0</quarkus-web-bundler.version>
   </properties>
 
   <dependencyManagement>
@@ -34,6 +35,42 @@
       <groupId>io.quarkus</groupId>
       <artifactId>quarkus-rest-jackson</artifactId>
     </dependency>
+    <dependency>
+      <groupId>io.quarkiverse.web-bundler</groupId>
+      <artifactId>quarkus-web-bundler</artifactId>
+      <version>${quarkus-web-bundler.version}</version>
+    </dependency>
+
+    <!-- Frontend packages from npm, bundled by the web bundler at build time (no Node needed). -->
+    <dependency>
+      <groupId>org.mvnpm</groupId>
+      <artifactId>preact</artifactId>
+      <version>11.2.0</version>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.mvnpm</groupId>
+      <artifactId>diff2html</artifactId>
+      <version>3.4.48</version>
+      <scope>provided</scope>
+      <exclusions>
+        <!-- Command-line dependencies of hogan.js, never used in the browser. -->
+        <exclusion>
+          <groupId>org.mvnpm</groupId>
+          <artifactId>nopt</artifactId>
+        </exclusion>
+        <exclusion>
+          <groupId>org.mvnpm</groupId>
+          <artifactId>mkdirp</artifactId>
+        </exclusion>
+      </exclusions>
+    </dependency>
+    <dependency>
+      <groupId>org.mvnpm</groupId>
+      <artifactId>highlight.js</artifactId>
+      <version>11.9.0</version>
+      <scope>provided</scope>
+    </dependency>
 
     <dependency>
       <groupId>io.quarkus</groupId>
@@ -46,6 +83,21 @@
       <scope>test</scope>
     </dependency>
   </dependencies>
+
+  <repositories>
+    <!-- Serves npm packages that mvnpm has not synced to Maven Central yet, such as diff2html. -->
+    <repository>
+      <id>mvnpm.org</id>
+      <name>mvnpm</name>
+      <url>https://repo.mvnpm.org/maven2</url>
+      <releases>
+        <enabled>true</enabled>
+      </releases>
+      <snapshots>
+        <enabled>false</enabled>
+      </snapshots>
+    </repository>
+  </repositories>
 
   <build>
     <plugins>
