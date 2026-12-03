@@ -1,4 +1,5 @@
 import { WORKTREE } from './api.js';
+import { Octicon, icons } from './Octicon.jsx';
 
 function refOptions(refs, withWorktree) {
   return [...(withWorktree ? [WORKTREE] : []), ...refs.branches, ...refs.remotes, ...refs.tags];
@@ -31,7 +32,7 @@ export function RefPicker({ refs, range, onChange, onRefresh }) {
       <label>compare: <RefSelect refs={refs} value={range.head} withWorktree onChange={head => onChange(r => ({ ...r, head }))} /></label>
       <div class="opts">
         <label><input type="checkbox" checked={range.ws} onChange={e => { const ws = e.currentTarget.checked; onChange(r => ({ ...r, ws })); }} /> Hide whitespace</label>
-        <button title="Reload from git" onClick={onRefresh}>↻ Refresh</button>
+        <button title="Reload from git" onClick={onRefresh}><Octicon icon={icons.sync} /> Refresh</button>
       </div>
     </div>
   );

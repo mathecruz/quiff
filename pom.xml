@@ -71,6 +71,19 @@
       <version>11.9.0</version>
       <scope>provided</scope>
     </dependency>
+    <dependency>
+      <groupId>org.mvnpm.at.primer</groupId>
+      <artifactId>octicons</artifactId>
+      <version>19.43.0</version>
+      <scope>provided</scope>
+      <exclusions>
+        <!-- Only used by toSVG() in index.js; quiff imports the icon data directly. -->
+        <exclusion>
+          <groupId>org.mvnpm</groupId>
+          <artifactId>object-assign</artifactId>
+        </exclusion>
+      </exclusions>
+    </dependency>
 
     <dependency>
       <groupId>io.quarkus</groupId>
