@@ -6,6 +6,7 @@ import { Summary } from './Summary.jsx';
 import { Commits } from './Commits.jsx';
 import { FileTree } from './FileTree.jsx';
 import { DiffView, diffId } from './DiffView.jsx';
+import { loadViewed, saveViewed, viewedKey } from './viewed.js';
 
 const NO_FILES = [];
 
@@ -46,11 +47,17 @@ export function App() {
     setResult(r => ({ ...r, loading: true }));
     api('/api/compare?' + params).then(data => {
       if (stale) return;
-      setResult({ data, files: parse(data.diff, { matching: 'lines' }) });
-      setViewed(new Set());
+      const files = parse(data.diff, { matching: 'lines' });
+      const key = viewedKey(refs.repository, range);
+      setResult({ data, files, key });
+      setViewed(loadViewed(key, files));
     }).catch(error => !stale && setResult({ error }));
     return () => { stale = true; };
   }, [range, reloads]);
+
+  useEffect(() => {
+    if (result.key && !result.loading) saveViewed(result.key, result.files, viewed);
+  }, [result, viewed]);
 
   const onViewed = (index, checked) => setViewed(previous => {
     const next = new Set(previous);
@@ -64,7 +71,7 @@ export function App() {
   if (error) diff = <div class="error">{error.message}</div>;
   else if (loading) diff = <div class="empty">Loading…</div>;
   else if (files && !files.length) diff = <div class="empty">No changes between these refs.</div>;
-  else if (files) diff = files.map((file, index) => <DiffView key={index} index={index} file={file} head={data.head} onViewed={onViewed} />);
+  else if (files) diff = files.map((file, index) => <DiffView key={index} index={index} file={file} head={data.head} viewed={viewed.has(index)} onViewed={onViewed} />);
 
   // Both panels stay mounted so switching tabs keeps expanded context and "Viewed" checkboxes.
   const tabButton = (name, label, count) => (
