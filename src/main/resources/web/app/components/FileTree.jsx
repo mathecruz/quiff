@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'preact/hooks';
 import { fileName, fileStatus } from './api.js';
+import { Octicon, icons } from './Octicon.jsx';
 
 // Folder tree like GitHub's: chains of single-child folders collapse into one row.
 function buildTree(files) {
@@ -33,7 +34,9 @@ function rows(node, depth, path, props) {
     if (!query) {
       out.push(
         <div key={'dir:' + dir} class="node dir" style={indent} title={dir} onClick={() => onToggle(dir)}>
-          <span class="chevron">{open ? '▾' : '▸'}</span>{open ? '📂' : '📁'} <span class="name">{name}</span>
+          <Octicon icon={open ? icons.chevronDown : icons.chevronRight} class="chevron" />
+          <Octicon icon={open ? icons.folderOpen : icons.folder} class="folder" />
+          <span class="name">{name}</span>
         </div>
       );
       if (!open) continue;
@@ -45,7 +48,7 @@ function rows(node, depth, path, props) {
     if (!full.toLowerCase().includes(query)) continue;
     out.push(
       <div key={index} class={'node file' + (viewed.has(index) ? ' viewed' : '')} style={indent} title={full} onClick={() => onSelect(index)}>
-        <span class={'status s-' + fileStatus(file)}></span><span class="name">{name}</span>
+        <span class={'status s-' + fileStatus(file)}></span><Octicon icon={icons.file} /><span class="name">{name}</span>
         <span class="stat"><span class="add">+{file.addedLines}</span> <span class="del">−{file.deletedLines}</span></span>
       </div>
     );
