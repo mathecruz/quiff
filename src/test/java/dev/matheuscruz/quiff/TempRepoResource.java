@@ -10,10 +10,13 @@ import java.util.Map;
 import io.quarkus.test.common.QuarkusTestResourceLifecycleManager;
 
 /**
- * Repo layout: main has one commit; "feature" adds a commit on top; the working tree (on feature) has a
+ * Repo layout: main has one commit (a text file and a small binary image); "feature" adds a commit on top; the working tree (on feature) has a
  * staged edit, an unstaged edit and an untracked file.
  */
 public class TempRepoResource implements QuarkusTestResourceLifecycleManager {
+
+    /** PNG signature plus bytes that are not valid UTF-8, to check that /api/raw keeps them intact. */
+    static final byte[] IMAGE = { (byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 0, (byte) 0xff, (byte) 0xfe };
 
     private Path repo;
 
@@ -23,6 +26,7 @@ public class TempRepoResource implements QuarkusTestResourceLifecycleManager {
             repo = Files.createTempDirectory("quiff-test");
             git("init", "-b", "main");
             Files.writeString(repo.resolve("app.txt"), "one\ntwo\n");
+            Files.write(repo.resolve("logo.png"), IMAGE);
             git("add", ".");
             git("commit", "-m", "initial");
 

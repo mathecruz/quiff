@@ -2,6 +2,7 @@ package dev.matheuscruz.quiff;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.allOf;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
@@ -66,6 +67,27 @@ class CompareResourceTest {
         }
         given().queryParam("ref", "feature").queryParam("path", "missing.txt").get("/api/file").then().statusCode(404);
         given().queryParam("ref", "WORKTREE").queryParam("path", "missing.txt").get("/api/file").then().statusCode(404);
+    }
+
+    @Test
+    void raw_returns_bytes_with_a_content_type_at_a_commit_and_in_the_working_tree() {
+        byte[] image = given().queryParam("ref", "feature").queryParam("path", "logo.png").get("/api/raw").then()
+                .statusCode(200)
+                .contentType("image/png")
+                .header("Content-Security-Policy", containsString("sandbox"))
+                .header("X-Content-Type-Options", "nosniff")
+                .extract().asByteArray();
+        assertArrayEquals(TempRepoResource.IMAGE, image);
+        given().queryParam("ref", "WORKTREE").queryParam("path", "app.txt").get("/api/raw").then().statusCode(200)
+                .contentType(containsString("text/plain"))
+                .body(is("one\ntwo staged\n"));
+    }
+
+    @Test
+    void raw_rejects_paths_outside_the_repository() {
+        given().queryParam("ref", "WORKTREE").queryParam("path", "../outside.txt").get("/api/raw").then().statusCode(400);
+        given().queryParam("ref", "feature").queryParam("path", "/etc/hosts").get("/api/raw").then().statusCode(400);
+        given().queryParam("ref", "feature").queryParam("path", "missing.png").get("/api/raw").then().statusCode(404);
     }
 
     @Test

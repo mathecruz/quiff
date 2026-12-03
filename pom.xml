@@ -72,6 +72,24 @@
       <scope>provided</scope>
     </dependency>
     <dependency>
+      <groupId>org.mvnpm</groupId>
+      <artifactId>marked</artifactId>
+      <version>18.4.0</version>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.mvnpm</groupId>
+      <artifactId>dompurify</artifactId>
+      <version>3.5.1</version>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.mvnpm</groupId>
+      <artifactId>github-markdown-css</artifactId>
+      <version>5.9.0</version>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
       <groupId>org.mvnpm.at.primer</groupId>
       <artifactId>octicons</artifactId>
       <version>19.43.0</version>
