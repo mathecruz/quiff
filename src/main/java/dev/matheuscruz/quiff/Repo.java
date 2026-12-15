@@ -84,7 +84,7 @@ public class Repo {
             // A single commit argument diffs that commit against the working tree, staged changes included.
             diff.append(git.run(args(diffArgs, List.of(mergeBase), pathspec)));
             for (String file : untrackedFiles()) {
-                if (only == null || only.equals(file)) {
+                if (only == null || file.equals(only) || file.startsWith(only + "/")) {
                     diff.append(git.run(Set.of(0, 1), args(diffArgs, List.of("--no-index", "--", "/dev/null", file))));
                 }
             }

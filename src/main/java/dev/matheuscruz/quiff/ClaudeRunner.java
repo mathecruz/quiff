@@ -55,7 +55,7 @@ public class ClaudeRunner {
         this.git = git;
     }
 
-    /** The full command line for a question; a follow-up resumes its session instead of setting the system prompt. */
+    /** The full command line for a question; a follow-up also resumes its session. */
     List<String> command(AskRequest req, String mcpUrl) {
         List<String> allowed = new ArrayList<>(TOOLS);
         allowed.addAll(GIT_TOOLS);
@@ -65,10 +65,10 @@ public class ClaudeRunner {
                 "--tools", String.join(",", TOOLS),
                 "--mcp-config", "{\"mcpServers\":{\"quiff\":{\"type\":\"http\",\"url\":\"" + mcpUrl + "\"}}}",
                 "--allowedTools", String.join(",", allowed)));
-        if (req.sessionId() == null) {
-            cmd.add("--append-system-prompt");
-            cmd.add(AskPrompt.systemPrompt(req.context()));
-        } else {
+        // The CLI builds the system prompt from each run's flags, so a resumed run needs it again.
+        cmd.add("--append-system-prompt");
+        cmd.add(AskPrompt.systemPrompt(req.context()));
+        if (req.sessionId() != null) {
             cmd.add("--resume");
             cmd.add(req.sessionId());
         }

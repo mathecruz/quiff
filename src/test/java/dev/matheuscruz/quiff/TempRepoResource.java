@@ -60,6 +60,8 @@ public class TempRepoResource implements QuarkusTestResourceLifecycleManager {
             git("add", "app.txt");
             Files.writeString(repo.resolve("feature.txt"), "feature unstaged\n");
             Files.writeString(repo.resolve("new.txt"), "untracked\n");
+            Files.createDirectories(repo.resolve("sub"));
+            Files.writeString(repo.resolve("sub/nested.txt"), "nested\n");
 
             claudeDir = Files.createTempDirectory("quiff-claude");
             Path fake = claudeDir.resolve("fake-claude");

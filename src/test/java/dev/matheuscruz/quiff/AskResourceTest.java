@@ -111,11 +111,12 @@ class AskResourceTest {
     }
 
     @Test
-    void follow_up_resumes_the_session_without_system_prompt() throws Exception {
+    void follow_up_resumes_the_session_and_keeps_the_system_prompt() throws Exception {
         ask(body("And then?", SESSION, Map.of()));
         List<String> args = args();
         assertEquals(SESSION, args.get(args.indexOf("--resume") + 1));
-        assertFalse(args.contains("--append-system-prompt"));
+        // The CLI builds the system prompt from each run's flags; a resumed run needs it again.
+        assertTrue(args.contains("--append-system-prompt"));
         assertEquals("And then?", stdin());
     }
 

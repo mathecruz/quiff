@@ -54,6 +54,9 @@ class GitToolsTest {
         String untracked = tools.git_diff("main", "WORKTREE", "new.txt");
         assertTrue(untracked.contains("+untracked"), untracked);
         assertFalse(untracked.contains("app.txt"), untracked);
+        String dir = tools.git_diff("main", "WORKTREE", "sub");
+        assertTrue(dir.contains("+nested"), dir);
+        assertFalse(dir.contains("new.txt"), dir);
         String app = tools.git_diff("main", "feature", "app.txt");
         assertFalse(app.contains("feature.txt"), app);
     }

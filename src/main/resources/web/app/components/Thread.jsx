@@ -4,10 +4,18 @@ import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 import { Octicon, icons } from './Octicon.jsx';
 
-// Claude's answer is untrusted (it quotes repository content), so it is sanitized like rendered Markdown files.
+// Claude's answer is untrusted: content in the repository can steer it. Anything the browser would load by itself
+// (images, media, styles with url()) is dropped, so an answer can't send what Claude read to another server.
+// Links stay; following one takes a click.
+const ANSWER_SANITIZE = {
+  FORBID_TAGS: ['img', 'picture', 'source', 'video', 'audio', 'track', 'iframe', 'object', 'embed', 'style', 'link',
+    'form', 'input', 'button', 'svg', 'math'],
+  FORBID_ATTR: ['style', 'srcset', 'background', 'poster'],
+};
+
 function renderAnswer(text) {
   const body = document.createElement('div');
-  body.innerHTML = DOMPurify.sanitize(marked.parse(text));
+  body.innerHTML = DOMPurify.sanitize(marked.parse(text), ANSWER_SANITIZE);
   body.querySelectorAll('a[href]').forEach(a => {
     a.target = '_blank';
     a.rel = 'noopener noreferrer';

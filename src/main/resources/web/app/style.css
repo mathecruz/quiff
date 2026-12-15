@@ -132,7 +132,6 @@ button.danger { color: var(--del); }
 .d2h-diff-tbody td.d2h-code-linenumber:not(.d2h-info) { cursor: pointer; }
 .d2h-diff-tbody tr.expanded-line td.d2h-code-linenumber { cursor: default; }
 .d2h-diff-tbody tr.selected-line td { background: color-mix(in srgb, var(--brand-yellow) 28%, var(--bg)) !important; }
-.d2h-diff-tbody tr.selected-line td.d2h-code-linenumber { box-shadow: inset 3px 0 #d4a72c; }
 .thread-row > td, .ask-row > td { padding: 0; background: var(--bg-subtle); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
 .row-slot { position: sticky; left: 0; width: var(--diff-width, 100%); padding: 8px 12px; }
 .ask-row .row-slot { padding: 6px 12px; }
