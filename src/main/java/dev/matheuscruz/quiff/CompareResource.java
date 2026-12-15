@@ -4,14 +4,11 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.nio.file.InvalidPathException;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Pattern;
 
 import jakarta.inject.Inject;
 import jakarta.ws.rs.BadRequestException;
@@ -33,9 +30,6 @@ public class CompareResource {
     /** Pseudo-ref for uncommitted changes: staged, unstaged and untracked files on top of HEAD. */
     public static final String WORKTREE = "WORKTREE";
 
-    // Refs come from the browser: refuse anything git could read as an option or a revision expression.
-    private static final Pattern SAFE_REF = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._/\\-]*");
-
     private static final String FIELD = "\u001f";
     private static final String RECORD = "\u001e";
 
@@ -46,6 +40,9 @@ public class CompareResource {
 
     @Inject
     Git git;
+
+    @Inject
+    Repo repo;
 
     @GET
     @Path("/refs")
@@ -68,31 +65,8 @@ public class CompareResource {
     @Path("/compare")
     public Comparison compare(@QueryParam("base") String base, @QueryParam("head") @DefaultValue(WORKTREE) String head,
             @QueryParam("w") @DefaultValue("false") boolean ignoreWhitespace) {
-        String baseCommit = resolve(base);
-        boolean worktree = WORKTREE.equals(head);
-        String headCommit = resolve(worktree ? "HEAD" : head);
-        // Like GitHub's three-dot compare: show what head adds since it forked from base.
-        String mergeBase = git.run(Set.of(0, 1), "merge-base", baseCommit, headCommit).strip();
-        if (mergeBase.isEmpty()) {
-            throw new BadRequestException(base + " and " + head + " have no common history");
-        }
-
-        List<String> diffArgs = new ArrayList<>(List.of("diff", "--no-color", "--no-ext-diff", "-M"));
-        if (ignoreWhitespace) {
-            diffArgs.add("-w");
-        }
-        StringBuilder diff = new StringBuilder();
-        if (worktree) {
-            // A single commit argument diffs that commit against the working tree, staged changes included.
-            diff.append(git.run(concat(diffArgs, mergeBase, "--")));
-            for (String file : untrackedFiles()) {
-                diff.append(git.run(Set.of(0, 1), concat(diffArgs, "--no-index", "--", "/dev/null", file)));
-            }
-        } else {
-            diff.append(git.run(concat(diffArgs, mergeBase, headCommit, "--")));
-        }
-
-        return new Comparison(base, head, mergeBase, commits(mergeBase, headCommit), diff.toString());
+        Repo.Diff diff = repo.diff(base, head, ignoreWhitespace);
+        return new Comparison(base, head, diff.mergeBase(), commits(diff.mergeBase(), diff.headCommit()), diff.text());
     }
 
     /** Lines of a file on the compare side, used to expand the context around diff hunks. */
@@ -122,33 +96,17 @@ public class CompareResource {
 
     /** A file at a commit, or on disk for {@link #WORKTREE}. */
     private byte[] content(String ref, String path) {
-        java.nio.file.Path file = repoPath(path);
+        java.nio.file.Path file = repo.repoPath(path);
         if (WORKTREE.equals(ref)) {
             return readWorktreeFile(file);
         }
-        String relative = git.repo().relativize(file).toString().replace('\\', '/');
+        String relative = repo.relative(file);
         String blob = git.run(Set.of(0, 1, 128), "rev-parse", "--verify", "--quiet", "--end-of-options",
-                resolve(ref) + ":" + relative).strip();
+                repo.resolve(ref) + ":" + relative).strip();
         if (blob.isEmpty()) {
             throw new NotFoundException("No " + path + " in " + ref);
         }
         return git.runBytes(Set.of(0), "cat-file", "blob", blob);
-    }
-
-    // Paths come from the browser too: only accept files inside the repository.
-    private java.nio.file.Path repoPath(String path) {
-        if (path == null || path.isBlank()) {
-            throw new BadRequestException("Missing path");
-        }
-        try {
-            java.nio.file.Path file = git.repo().resolve(path).normalize();
-            if (!file.startsWith(git.repo()) || file.equals(git.repo())) {
-                throw new BadRequestException("Path outside the repository: " + path);
-            }
-            return file;
-        } catch (InvalidPathException e) {
-            throw new BadRequestException("Invalid path: " + path);
-        }
     }
 
     private byte[] readWorktreeFile(java.nio.file.Path file) {
@@ -166,24 +124,6 @@ public class CompareResource {
         }
     }
 
-    private String resolve(String ref) {
-        if (ref == null || ref.isBlank() || !SAFE_REF.matcher(ref).matches()) {
-            throw new BadRequestException("Invalid ref: " + ref);
-        }
-        String sha = git.run(Set.of(0, 1, 128), "rev-parse", "--verify", "--quiet", "--end-of-options",
-                ref + "^{commit}").strip();
-        if (sha.isEmpty()) {
-            throw new BadRequestException("Unknown ref: " + ref);
-        }
-        return sha;
-    }
-
-    private List<String> untrackedFiles() {
-        return Arrays.stream(git.run("ls-files", "--others", "--exclude-standard", "-z").split("\0"))
-                .filter(file -> !file.isEmpty())
-                .toList();
-    }
-
     private List<Commit> commits(String from, String to) {
         String format = String.join(FIELD, "%H", "%h", "%an", "%aI", "%s") + RECORD;
         return Arrays.stream(git.run("log", "--reverse", "--format=" + format, from + ".." + to).split(RECORD))
@@ -196,12 +136,6 @@ public class CompareResource {
 
     private static List<String> lines(String output) {
         return output.lines().map(String::strip).filter(line -> !line.isEmpty()).toList();
-    }
-
-    private static String[] concat(List<String> head, String... tail) {
-        List<String> all = new ArrayList<>(head);
-        all.addAll(List.of(tail));
-        return all.toArray(String[]::new);
     }
 
     @RegisterForReflection
