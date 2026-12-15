@@ -103,29 +103,45 @@ public class AskResource {
     public record AskRequest(String question, String sessionId, AskContext context) {
     }
 
-    /** One streamed event; {@code type} is text, session, tool, done or error (whose message is in {@code text}). */
+    /**
+     * One streamed event; {@code type} is text, session, tool, done (with the answer's cost and token usage) or error
+     * (whose message is in {@code text}).
+     */
     @RegisterForReflection
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record AskEvent(String type, String text, String sessionId, String tool, String target, Double costUsd) {
+    public record AskEvent(String type, String text, String sessionId, String tool, String target, Double costUsd,
+            Usage usage) {
 
         public static AskEvent text(String text) {
-            return new AskEvent("text", text, null, null, null, null);
+            return new AskEvent("text", text, null, null, null, null, null);
         }
 
         public static AskEvent session(String sessionId) {
-            return new AskEvent("session", null, sessionId, null, null, null);
+            return new AskEvent("session", null, sessionId, null, null, null, null);
         }
 
         public static AskEvent tool(String name, String target) {
-            return new AskEvent("tool", null, null, name, target, null);
+            return new AskEvent("tool", null, null, name, target, null, null);
         }
 
         public static AskEvent done(Double costUsd) {
-            return new AskEvent("done", null, null, null, null, costUsd);
+            return done(costUsd, null);
+        }
+
+        public static AskEvent done(Double costUsd, Usage usage) {
+            return new AskEvent("done", null, null, null, null, costUsd, usage);
         }
 
         public static AskEvent error(String message) {
-            return new AskEvent("error", message, null, null, null, null);
+            return new AskEvent("error", message, null, null, null, null, null);
         }
+    }
+
+    /**
+     * Tokens one answer used, as Claude Code reports them. Input is split three ways: {@code inputTokens} not cached,
+     * {@code cacheReadTokens} read from the prompt cache, {@code cacheCreationTokens} written to it.
+     */
+    @RegisterForReflection
+    public record Usage(long inputTokens, long outputTokens, long cacheReadTokens, long cacheCreationTokens) {
     }
 }

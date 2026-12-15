@@ -65,6 +65,14 @@ class ClaudeEventsTest {
     }
 
     @Test
+    void success_result_carries_token_usage() {
+        assertEquals(List.of(AskEvent.done(0.05, new AskResource.Usage(12, 640, 9800, 2500))), ClaudeEvents.parse("""
+                {"type":"result","subtype":"success","is_error":false,"result":"Hi","total_cost_usd":0.05,\
+                "usage":{"input_tokens":12,"cache_creation_input_tokens":2500,"cache_read_input_tokens":9800,\
+                "output_tokens":640,"server_tool_use":{"web_search_requests":0}}}"""));
+    }
+
+    @Test
     void error_result_yields_error() {
         assertEquals(List.of(AskEvent.error("boom")), ClaudeEvents.parse("""
                 {"type":"result","subtype":"error_during_execution","is_error":true,"result":"boom","session_id":"abc"}"""));

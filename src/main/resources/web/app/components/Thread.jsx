@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 import { Octicon, icons } from './Octicon.jsx';
+import { ESTIMATE_NOTE, formatTotal, formatUsage, sumUsage } from './usage.js';
 
 // Claude's answer is untrusted: content in the repository can steer it. Anything the browser would load by itself
 // (images, media, styles with url()) is dropped, so an answer can't send what Claude read to another server.
@@ -37,7 +38,7 @@ function Answer({ message }) {
       {message.pending && <div class="thread-note">{message.text ? '' : 'Claude is thinking…'}<span class="thread-cursor" /></div>}
       {message.stopped && <div class="thread-note">Stopped.</div>}
       {message.error && <div class="thread-note error-text">{message.error}</div>}
-      {message.costUsd != null && <div class="thread-note">${message.costUsd.toFixed(3)}</div>}
+      {(message.costUsd != null || message.usage) && <div class="thread-note thread-usage" title={ESTIMATE_NOTE}>{formatUsage(message)}</div>}
     </div>
   );
 }
@@ -66,6 +67,7 @@ export function Thread({ thread, streaming, status, onSend, onStop, onResolve, o
   }
 
   const disabled = !status?.available;
+  const total = sumUsage(thread.messages);
   const send = () => {
     const question = draft.trim();
     if (!question || streaming || disabled) return;
@@ -78,6 +80,7 @@ export function Thread({ thread, streaming, status, onSend, onStop, onResolve, o
       {thread.messages.map((message, i) => message.role === 'user'
         ? <div key={i} class="thread-question">{message.text}</div>
         : <Answer key={i} message={message} />)}
+      {total.answers > 1 && <div class="thread-note thread-usage thread-total" title={ESTIMATE_NOTE}>Thread total: {formatTotal(total)}</div>}
       <div class="thread-reply">
         <textarea ref={input} rows={empty ? 3 : 2} value={draft} disabled={disabled}
           placeholder={disabled ? (status?.message ?? 'Checking for Claude Code…') : empty ? 'Ask Claude about this…' : 'Ask a follow-up…'}

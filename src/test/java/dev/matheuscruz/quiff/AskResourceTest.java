@@ -90,6 +90,7 @@ class AskResourceTest {
         assertEquals("lo", events.get(2).get("text").asText());
         assertEquals("app.txt", events.get(3).get("target").asText());
         assertEquals(0.02, events.get(4).get("costUsd").asDouble());
+        assertEquals(30, events.get(4).get("usage").get("outputTokens").asInt());
     }
 
     @Test

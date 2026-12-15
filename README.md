@@ -79,6 +79,9 @@ quiff runs `claude -p` in the repository with your Claude Code login (no API key
   either.
 - Conversations appear in `claude --resume` for the repository.
 
+Each answer shows the tokens it used and Claude Code's cost estimate; the panel adds them up for the whole review.
+With a Claude subscription the dollars are an estimate of API cost, not a charge.
+
 Without the `claude` CLI, the rest of quiff works as usual and the Ask Claude buttons explain what is missing.
 
 ### Update

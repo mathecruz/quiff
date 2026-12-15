@@ -48,17 +48,29 @@ export function useThreads(key) {
   const [streaming, setStreaming] = useState(new Set());
   const controllers = useRef(new Map());
 
+  // Text deltas arrive many times a second, so storage is written at most every half second: the first change
+  // schedules a save of whatever the threads are by then. Leaving the page or the compare saves right away.
+  const latest = useRef(state);
+  latest.current = state;
+  const pendingSave = useRef(null);
+  const flush = () => {
+    clearTimeout(pendingSave.current);
+    pendingSave.current = null;
+    if (latest.current.key) saveThreads(latest.current.key, latest.current.threads);
+  };
   useEffect(() => {
+    if (state.key && !pendingSave.current) pendingSave.current = setTimeout(flush, 500);
+  }, [state]);
+  useEffect(() => {
+    addEventListener('pagehide', flush);
+    return () => removeEventListener('pagehide', flush);
+  }, []);
+
+  useEffect(() => {
+    flush();
     controllers.current.forEach(controller => controller.abort());
     if (key) setState({ key, threads: loadThreads(key) });
   }, [key]);
-
-  // Text deltas arrive many times a second; write storage at most every half second.
-  useEffect(() => {
-    if (!state.key) return;
-    const timer = setTimeout(() => saveThreads(state.key, state.threads), 500);
-    return () => clearTimeout(timer);
-  }, [state]);
 
   const update = (id, change) => setState(s => ({ ...s, threads: s.threads.map(t => (t.id === id ? change(t) : t)) }));
   const updateLast = (id, change) => update(id, t => ({ ...t, messages: [...t.messages.slice(0, -1), change(t.messages.at(-1))] }));
@@ -97,7 +109,7 @@ export function useThreads(key) {
       } else if (event.type === 'tool') {
         afterTool = true;
         updateLast(thread.id, m => ({ ...m, tools: [...m.tools, { tool: event.tool, target: event.target }] }));
-      } else if (event.type === 'done') updateLast(thread.id, m => ({ ...m, pending: false, costUsd: event.costUsd }));
+      } else if (event.type === 'done') updateLast(thread.id, m => ({ ...m, pending: false, costUsd: event.costUsd, usage: event.usage }));
       else if (event.type === 'error') updateLast(thread.id, m => ({ ...m, pending: false, error: event.text }));
     };
     try {

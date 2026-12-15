@@ -61,10 +61,19 @@ final class ClaudeEvents {
                             : message));
                 }
                 JsonNode cost = node.get("total_cost_usd");
-                return List.of(AskEvent.done(cost != null && cost.isNumber() ? cost.asDouble() : null));
+                return List.of(AskEvent.done(cost != null && cost.isNumber() ? cost.asDouble() : null,
+                        usage(node.get("usage"))));
             default:
                 return List.of();
         }
+    }
+
+    private static AskResource.Usage usage(JsonNode usage) {
+        if (usage == null || !usage.isObject()) {
+            return null;
+        }
+        return new AskResource.Usage(usage.path("input_tokens").asLong(0), usage.path("output_tokens").asLong(0),
+                usage.path("cache_read_input_tokens").asLong(0), usage.path("cache_creation_input_tokens").asLong(0));
     }
 
     private static String target(JsonNode input) {
