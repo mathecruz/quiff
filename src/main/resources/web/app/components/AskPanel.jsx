@@ -1,18 +1,10 @@
 // "Ask about this change": questions about the whole comparison, and line threads whose lines are gone.
 import { Octicon, icons } from './Octicon.jsx';
-import { Thread, anchorLabel } from './Thread.jsx';
+import { Thread, anchorLabel, threadProps } from './Thread.jsx';
 
 // store: from useThreads; threads: whole-change threads; outdated: line threads that no longer match the diff.
 export function AskPanel({ store, threads, outdated, context, status, onNew, onClose }) {
-  const props = thread => ({
-    thread,
-    status,
-    streaming: store.streaming.has(thread.id),
-    onSend: question => store.send(thread, question, context),
-    onStop: () => store.stop(thread.id),
-    onResolve: resolved => store.update(thread.id, t => ({ ...t, resolved })),
-    onDelete: () => store.remove(thread.id),
-  });
+  const props = thread => threadProps(store, thread, context, status);
   const newest = [...threads].sort((a, b) => b.createdAt - a.createdAt);
   return (
     <aside class="ask-panel">

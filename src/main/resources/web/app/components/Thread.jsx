@@ -86,3 +86,16 @@ export function Thread({ thread, streaming, status, onSend, onStop, onResolve, o
     </div>
   );
 }
+
+// The props wiring a <Thread> to the thread store (useThreads).
+export function threadProps(store, thread, context, status) {
+  return {
+    thread,
+    status,
+    streaming: store.streaming.has(thread.id),
+    onSend: question => store.send(thread, question, context),
+    onStop: () => store.stop(thread.id),
+    onResolve: resolved => store.update(thread.id, t => ({ ...t, resolved })),
+    onDelete: () => store.remove(thread.id),
+  };
+}

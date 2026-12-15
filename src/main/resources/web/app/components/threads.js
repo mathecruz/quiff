@@ -116,3 +116,47 @@ export function useThreads(key) {
   const threads = state.key === key ? state.threads : [];
   return { threads, streaming, add, remove, stop, send, update };
 }
+
+// One side of a file's diff as [{ number, text }], in order: the new side skips deleted lines, the old side added ones.
+function sideLines(file, side) {
+  const lines = [];
+  for (const block of file.blocks) {
+    for (const line of block.lines) {
+      if (side === 'new' ? line.type === 'delete' : line.type === 'insert') continue;
+      lines.push({ number: side === 'new' ? line.newNumber : line.oldNumber, text: line.content.slice(1) });
+    }
+  }
+  return lines;
+}
+
+// Where each line thread goes now: after the last line of the run of consecutive lines whose text equals the
+// thread's, nearest to where it was. Threads whose file or text is gone are outdated.
+// Returns { placed: Map<fileIndex, [{ thread, afterLine, side }]>, outdated: [thread] }.
+export function anchorThreads(threads, files) {
+  const placed = new Map();
+  const outdated = [];
+  const sides = new Map();
+  for (const thread of threads) {
+    const { path, side, start, text } = thread.anchor;
+    const index = files.findIndex(f => (f.isDeleted ? f.oldName : f.newName) === path);
+    if (index < 0 || !text.length) {
+      outdated.push(thread);
+      continue;
+    }
+    const key = index + side;
+    if (!sides.has(key)) sides.set(key, sideLines(files[index], side));
+    const lines = sides.get(key);
+    let best = null;
+    for (let i = 0; i + text.length <= lines.length; i++) {
+      const matches = text.every((t, j) => lines[i + j].text === t && (j === 0 || lines[i + j].number === lines[i + j - 1].number + 1));
+      if (matches && (best === null || Math.abs(lines[i].number - start) < Math.abs(lines[best].number - start))) best = i;
+    }
+    if (best === null) {
+      outdated.push(thread);
+      continue;
+    }
+    if (!placed.has(index)) placed.set(index, []);
+    placed.get(index).push({ thread, afterLine: lines[best + text.length - 1].number, side });
+  }
+  return { placed, outdated };
+}

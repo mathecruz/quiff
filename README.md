@@ -10,6 +10,7 @@
 - *Working tree* = current branch + staged, unstaged and untracked files.
 - Three-dot compare, like GitHub: shows what compare adds since it forked from base.
 - Unified diff, file tree with filter, "Viewed" checkboxes, hide whitespace, commits tab.
+- Ask Claude about selected lines or the whole change while you review (optional, see below).
 - Listens on `localhost:8790` only.
 
 ## Requirements
@@ -18,6 +19,7 @@
 - Maven 3.9+
 - Git
 - `curl` and `open` (macOS) or `xdg-open` (Linux), used to open the browser
+- Optional: the [Claude Code](https://claude.com/claude-code) CLI (`claude`), logged in, to ask Claude about a change
 
 ## Install
 
@@ -61,6 +63,23 @@ Then, in any repository:
 git quiff
 git quiff develop
 ```
+
+### Ask Claude
+
+Click a line number in a diff (shift-click to select a range) and press **Ask Claude** to start a thread under those
+lines, or use **Ask about this change** for questions about the whole comparison. Answers stream in; each thread
+keeps its conversation for follow-ups and is saved in your browser, so it survives a refresh. Threads follow their
+lines when the code moves; if the lines are gone, the thread moves to the panel under "Outdated".
+
+quiff runs `claude -p` in the repository with your Claude Code login (no API key). Claude is read-only:
+
+- It can only use `Read`, `Grep` and `Glob`, limited to the repository, plus quiff's own read-only git tools
+  (`git_log`, `git_show`, `git_blame`, `git_diff`). No shell, no edits, no web access.
+- It ignores your Claude Code settings, hooks, plugins and MCP servers, so the project's `CLAUDE.md` is not loaded
+  either.
+- Conversations appear in `claude --resume` for the repository.
+
+Without the `claude` CLI, the rest of quiff works as usual and the Ask Claude buttons explain what is missing.
 
 ### Update
 
