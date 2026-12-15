@@ -14,6 +14,8 @@ import jakarta.ws.rs.core.MediaType;
 
 import org.jboss.resteasy.reactive.RestStreamElementType;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+
 import io.quarkus.runtime.annotations.RegisterForReflection;
 import io.smallrye.common.annotation.Blocking;
 import io.smallrye.mutiny.Multi;
@@ -103,6 +105,7 @@ public class AskResource {
 
     /** One streamed event; {@code type} is text, session, tool, done or error (whose message is in {@code text}). */
     @RegisterForReflection
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     public record AskEvent(String type, String text, String sessionId, String tool, String target, Double costUsd) {
 
         public static AskEvent text(String text) {

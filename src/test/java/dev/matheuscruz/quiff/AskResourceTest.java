@@ -85,6 +85,7 @@ class AskResourceTest {
     void ask_streams_events_from_claude() throws Exception {
         List<JsonNode> events = ask(body("What changed?", null, Map.of()));
         assertEquals(List.of("session", "text", "text", "tool", "done"), events.stream().map(e -> e.get("type").asText()).toList());
+        assertFalse(events.get(0).has("text"), "null fields are left out");
         assertEquals("Hel", events.get(1).get("text").asText());
         assertEquals("lo", events.get(2).get("text").asText());
         assertEquals("app.txt", events.get(3).get("target").asText());
