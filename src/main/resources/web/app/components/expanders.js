@@ -27,7 +27,7 @@ export function highlight(hljs, text, lang) {
 function contextRows(lines, from, to, delta, hljs, lang) {
   let html = '';
   for (let n = from; n <= to; n++) {
-    html += `<tr><td class="d2h-code-linenumber d2h-cntx"><div class="line-num1">${n + delta}</div><div class="line-num2">${n}</div></td>` +
+    html += `<tr class="expanded-line"><td class="d2h-code-linenumber d2h-cntx"><div class="line-num1">${n + delta}</div><div class="line-num2">${n}</div></td>` +
       `<td class="d2h-cntx"><div class="d2h-code-line"><span class="d2h-code-line-prefix">&nbsp;</span>` +
       `<span class="d2h-code-line-ctn hljs">${highlight(hljs, lines[n - 1] ?? '', lang)}</span></div></td></tr>`;
   }
