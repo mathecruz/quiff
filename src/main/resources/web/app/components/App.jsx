@@ -7,6 +7,10 @@ import { Commits } from './Commits.jsx';
 import { FileTree } from './FileTree.jsx';
 import { DiffView, diffId } from './DiffView.jsx';
 import { loadViewed, saveViewed, viewedKey } from './viewed.js';
+import { claudeStatus } from './ask.js';
+import { newThread, threadsKey, useThreads } from './threads.js';
+import { AskPanel } from './AskPanel.jsx';
+import { Octicon, icons } from './Octicon.jsx';
 
 const NO_FILES = [];
 
@@ -24,6 +28,12 @@ export function App() {
   const [tab, setTab] = useState('files');
   const [filter, setFilter] = useState('');
   const [viewed, setViewed] = useState(new Set());
+  const [status, setStatus] = useState(null);
+  const [panelOpen, setPanelOpen] = useState(false);
+  // Threads belong to the compared refs, not to one load of them: keyed without "Hide whitespace".
+  const store = useThreads(refs && range ? threadsKey(refs.repository, range) : null);
+
+  useEffect(() => { claudeStatus().then(setStatus); }, []);
 
   useEffect(() => {
     api('/api/refs').then(refs => {
@@ -67,6 +77,12 @@ export function App() {
   });
 
   const { data, files, error, loading } = result;
+  const askContext = data && { base: range.base, head: range.head, mergeBase: data.mergeBase };
+  const changeThreads = store.threads.filter(t => t.kind === 'change');
+  const openPanelWith = () => {
+    setPanelOpen(true);
+    if (!changeThreads.some(t => !t.messages.length)) store.add(newThread('change'));
+  };
   let diff;
   if (error) diff = <div class="error">{error.message}</div>;
   else if (loading) diff = <div class="empty">Loading…</div>;
@@ -91,12 +107,22 @@ export function App() {
       <div class="tabs">
         {tabButton('commits', 'Commits', data?.commits.length ?? 0)}
         {tabButton('files', 'Files changed', files?.length ?? 0)}
+        <button class={'ask-toggle' + (panelOpen ? ' selected' : '')} aria-pressed={panelOpen} disabled={!data}
+          title={status && !status.available ? status.message : 'Ask Claude about the whole change'}
+          onClick={() => (panelOpen ? setPanelOpen(false) : changeThreads.length ? setPanelOpen(true) : openPanelWith())}>
+          <Octicon icon={icons.commentDiscussion} /> Ask about this change
+          {changeThreads.some(t => t.messages.length) && <span class="counter">{changeThreads.filter(t => t.messages.length).length}</span>}
+        </button>
       </div>
 
       <section class={tab === 'commits' ? '' : 'hidden'}>{data && <Commits commits={data.commits} />}</section>
-      <section class={'layout' + (tab === 'files' ? '' : ' hidden')}>
+      <section class={'layout' + (panelOpen && askContext ? ' with-panel' : '') + (tab === 'files' ? '' : ' hidden')}>
         <FileTree files={files ?? NO_FILES} filter={filter} onFilter={setFilter} viewed={viewed} onSelect={scrollToFile} />
         <div>{diff}</div>
+        {panelOpen && askContext && (
+          <AskPanel store={store} threads={changeThreads} outdated={[]} context={askContext} status={status}
+            onNew={openPanelWith} onClose={() => setPanelOpen(false)} />
+        )}
       </section>
     </div>
   );

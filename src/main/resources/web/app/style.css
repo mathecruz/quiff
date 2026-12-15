@@ -92,7 +92,49 @@ button:hover { background: var(--hover); }
 .expander { padding: 0 8px; border: 0; border-radius: 4px; background: none; color: var(--accent); font-size: 12px; line-height: 18px; }
 .expander:hover { background: var(--hover); }
 .expander:disabled { color: var(--fg-muted); cursor: wait; }
+/* Ask Claude: the side panel and conversation threads (also used inline in diffs). */
+.layout.with-panel { grid-template-columns: 300px minmax(0, 1fr) 380px; }
+.ask-toggle { margin-left: auto; align-self: center; display: inline-flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+.ask-toggle.selected { background: var(--hover); font-weight: 600; }
+button:disabled { cursor: default; opacity: 0.6; }
+button.primary { background: var(--add); border-color: var(--add); color: #fff; font-weight: 600; }
+button.primary:hover { filter: brightness(1.08); background: var(--add); }
+button.danger { color: var(--del); }
+.icon-button { display: inline-flex; padding: 4px; border: 0; background: none; color: var(--fg-muted); }
+.ask-panel { position: sticky; top: calc(var(--nav-h) + 12px); max-height: calc(100vh - var(--nav-h) - 24px); overflow: auto; display: flex; flex-direction: column; gap: 12px; padding: 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); }
+.ask-panel-header { display: flex; align-items: center; justify-content: space-between; }
+.ask-panel-status { padding: 8px; border: 1px solid var(--border); border-radius: 6px; }
+.ask-new { align-self: flex-start; }
+.ask-outdated { margin: 8px 0 0; font-size: 13px; color: var(--fg-muted); }
+.thread { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif; white-space: normal; text-align: left; }
+.thread.resolved { padding: 0; }
+.thread-reopen { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: var(--bg-subtle); text-align: left; padding: 6px 12px; color: var(--fg-muted); }
+.thread-summary { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg); }
+.thread-title { font-size: 12px; color: var(--fg-muted); }
+.thread-quote { margin: 4px 0 0; padding: 6px 8px; background: var(--bg-subtle); border-radius: 6px; font: 12px/18px ui-monospace, SFMono-Regular, Menlo, monospace; overflow: auto; }
+.thread-question { align-self: flex-end; max-width: 90%; padding: 6px 10px; border-radius: 12px 12px 2px 12px; background: var(--hover); white-space: pre-wrap; overflow-wrap: anywhere; }
+.thread-answer .markdown-body { padding: 0; font-size: 14px; background: none; }
+.thread-answer .markdown-body > :last-child { margin-bottom: 0; }
+.thread-tools { font-size: 12px; color: var(--fg-muted); margin-bottom: 6px; }
+.thread-tools summary { cursor: pointer; }
+.thread-tools ul { margin: 4px 0 0; padding-left: 18px; }
+.thread-tools li { overflow-wrap: anywhere; }
+.thread-tools b { font-weight: 600; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.thread-note { font-size: 12px; color: var(--fg-muted); }
+.error-text { color: var(--del); white-space: pre-wrap; }
+.thread-cursor { display: inline-block; width: 7px; height: 14px; margin-left: 2px; vertical-align: text-bottom; background: var(--fg-muted); animation: thread-blink 1s steps(2) infinite; }
+@keyframes thread-blink { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .thread-cursor { animation: none; } }
+.thread-reply textarea { width: 100%; resize: vertical; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; }
+.thread-reply textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.thread-actions { display: flex; gap: 8px; margin-top: 6px; }
+.thread-actions .danger { margin-left: auto; }
+@media (max-width: 1200px) {
+  .layout.with-panel { grid-template-columns: 300px minmax(0, 1fr); }
+  .layout.with-panel .ask-panel { grid-column: 1 / -1; position: static; max-height: none; }
+}
 @media (max-width: 900px) {
+  .layout.with-panel { grid-template-columns: 1fr; }
   .layout { grid-template-columns: 1fr; }
   .tree { display: none; }
   .opts { margin-left: 0; }

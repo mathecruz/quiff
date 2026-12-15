@@ -1,0 +1,88 @@
+// One conversation with Claude: questions, streamed Markdown answers, what Claude looked at, and a follow-up box.
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { marked } from 'marked';
+import DOMPurify from 'dompurify';
+import { Octicon, icons } from './Octicon.jsx';
+
+// Claude's answer is untrusted (it quotes repository content), so it is sanitized like rendered Markdown files.
+function renderAnswer(text) {
+  const body = document.createElement('div');
+  body.innerHTML = DOMPurify.sanitize(marked.parse(text));
+  body.querySelectorAll('a[href]').forEach(a => {
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+  });
+  return body.innerHTML;
+}
+
+function Answer({ message }) {
+  const html = useMemo(() => renderAnswer(message.text), [message.text]);
+  return (
+    <div class="thread-answer">
+      {message.tools.length > 0 && (
+        <details class="thread-tools">
+          <summary>Looked at {message.tools.length} {message.tools.length === 1 ? 'thing' : 'things'}</summary>
+          <ul>{message.tools.map((t, i) => <li key={i}><b>{t.tool}</b> {t.target}</li>)}</ul>
+        </details>
+      )}
+      {message.text && <div class="markdown-body" dangerouslySetInnerHTML={{ __html: html }} />}
+      {message.pending && <div class="thread-note">{message.text ? '' : 'Claude is thinking…'}<span class="thread-cursor" /></div>}
+      {message.stopped && <div class="thread-note">Stopped.</div>}
+      {message.error && <div class="thread-note error-text">{message.error}</div>}
+      {message.costUsd != null && <div class="thread-note">${message.costUsd.toFixed(3)}</div>}
+    </div>
+  );
+}
+
+export function anchorLabel(anchor) {
+  const lines = anchor.start === anchor.end ? `line ${anchor.start}` : `lines ${anchor.start}–${anchor.end}`;
+  return `${anchor.path}, ${lines}${anchor.side === 'old' ? ' (deleted)' : ''}`;
+}
+
+// status: { available, message } from /api/ask/status, or null while it loads.
+export function Thread({ thread, streaming, status, onSend, onStop, onResolve, onDelete, title }) {
+  const [draft, setDraft] = useState('');
+  const input = useRef();
+  const empty = !thread.messages.length;
+  useEffect(() => { if (empty) input.current?.focus(); }, []);
+
+  const firstQuestion = thread.messages[0]?.text;
+  if (thread.resolved) {
+    return (
+      <div class="thread resolved">
+        <button class="thread-reopen" onClick={() => onResolve(false)} title="Show this conversation">
+          <Octicon icon={icons.commentDiscussion} /> <span class="thread-summary">{firstQuestion}</span> <span class="thread-note">Resolved</span>
+        </button>
+      </div>
+    );
+  }
+
+  const disabled = !status?.available;
+  const send = () => {
+    const question = draft.trim();
+    if (!question || streaming || disabled) return;
+    setDraft('');
+    onSend(question);
+  };
+  return (
+    <div class="thread">
+      {title && <div class="thread-title">{title}</div>}
+      {thread.messages.map((message, i) => message.role === 'user'
+        ? <div key={i} class="thread-question">{message.text}</div>
+        : <Answer key={i} message={message} />)}
+      <div class="thread-reply">
+        <textarea ref={input} rows={empty ? 3 : 2} value={draft} disabled={disabled}
+          placeholder={disabled ? (status?.message ?? 'Checking for Claude Code…') : empty ? 'Ask Claude about this…' : 'Ask a follow-up…'}
+          onInput={e => setDraft(e.target.value)}
+          onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); send(); } }} />
+        <div class="thread-actions">
+          {streaming
+            ? <button onClick={onStop}>Stop</button>
+            : <button class="primary" disabled={disabled || !draft.trim()} onClick={send} title="Ctrl/Cmd+Enter">{empty ? 'Ask Claude' : 'Send'}</button>}
+          {!empty && <button onClick={() => onResolve(true)} disabled={streaming}>Resolve</button>}
+          <button class="danger" onClick={onDelete}>{empty ? 'Cancel' : 'Delete'}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
