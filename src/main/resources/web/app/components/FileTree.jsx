@@ -57,7 +57,7 @@ function rows(node, depth, path, props) {
   return out;
 }
 
-export function FileTree({ files, filter, onFilter, viewed, onSelect }) {
+export function FileTree({ files, filter, onFilter, viewed, onSelect, modKey }) {
   const tree = useMemo(() => buildTree(files), [files]);
   // Paths of collapsed folders; folders start expanded and stay collapsed across base/compare changes.
   const [collapsed, setCollapsed] = useState(new Set());
@@ -104,7 +104,7 @@ export function FileTree({ files, filter, onFilter, viewed, onSelect }) {
   return (
     <nav class="tree" ref={nav}>
       <div class="tree-header">
-        <input class="tree-filter" placeholder="Filter files…" value={filter} onInput={e => onFilter(e.currentTarget.value)} />
+        <input class="tree-filter" placeholder="Filter files…" title={`Filter files (${modKey}O to go to a file, ${modKey}L to go to a line)`} value={filter} onInput={e => onFilter(e.currentTarget.value)} />
         <button class="tree-locate" title="Select current file in the tree" disabled={!files.length} onClick={locate}>
           <Octicon icon={icons.crosshairs} />
         </button>

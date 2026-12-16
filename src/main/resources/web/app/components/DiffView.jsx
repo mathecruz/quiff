@@ -49,10 +49,11 @@ function insertRow(row, className) {
   return tr;
 }
 
-// The table row of a diff line on one side ('old' numbers are in .line-num1, 'new' in .line-num2).
-function lineRow(tbody, side, number) {
+// The table row of a diff line on one side ('old' numbers are in .line-num1, 'new' in .line-num2). Rows revealed by
+// the expand arrows count only with `expanded`.
+function lineRow(tbody, side, number, expanded = false) {
   const selector = side === 'old' ? '.line-num1' : '.line-num2';
-  return [...tbody.querySelectorAll('tr:not(.expanded-line) > td.d2h-code-linenumber')]
+  return [...tbody.querySelectorAll(`tr${expanded ? '' : ':not(.expanded-line)'} > td.d2h-code-linenumber`)]
     .find(td => !td.classList.contains('d2h-info') && parseInt(td.querySelector(selector)?.textContent, 10) === number)
     ?.parentElement;
 }
@@ -60,12 +61,15 @@ function lineRow(tbody, side, number) {
 // diff2html draws into the container itself, so Preact never renders children there. The view toggle, the file view,
 // the "Ask Claude" button and line threads are portals into slots added to diff2html's DOM.
 // placed: this file's line threads, [{ thread, afterLine, side }] (see anchorThreads).
-export function DiffView({ index, file, head, base, viewed, onViewed, placed, store, context, status, onNewThread }) {
+// goTo: a "go to line" request for this file, { line, seq } (see GoToLine), or null.
+export function DiffView({ index, file, head, base, viewed, onViewed, placed, store, context, status, onNewThread, goTo }) {
   const container = useRef();
   const [slots, setSlots] = useState(null);
   const [mode, setMode] = useState('diff');
   const [selection, setSelection] = useState(null);
   const [threadSlots, setThreadSlots] = useState(new Map());
+  // The line the Source view should scroll to and highlight, { line, seq }.
+  const [sourceLine, setSourceLine] = useState(null);
   useEffect(() => {
     const ui = new Diff2HtmlUI(container.current, [file], CONFIG);
     ui.draw();
@@ -87,6 +91,7 @@ export function DiffView({ index, file, head, base, viewed, onViewed, placed, st
     setSlots({ wrapper, toggle, view, hljs: ui.hljs, lang: wrapper.dataset.lang, tbody: wrapper.querySelector('.d2h-diff-tbody') });
     setMode('diff');
     setSelection(null);
+    setSourceLine(null);
 
     // Thread slots are sized to the visible part of the diff, which scrolls sideways for long lines.
     const diff = wrapper.querySelector('.d2h-file-diff');
@@ -98,6 +103,25 @@ export function DiffView({ index, file, head, base, viewed, onViewed, placed, st
   }, [file, head]);
 
   useEffect(() => slots?.wrapper.classList.toggle('showing-file', mode !== 'diff'), [slots, mode]);
+
+  // Go to a line of the compare side (base side for deleted files): its row in the diff when the diff shows it,
+  // otherwise the Source view, which has every line.
+  useEffect(() => {
+    if (!goTo || !slots || file.isBinary) return;
+    const collapsed = slots.wrapper.querySelector('.d2h-file-diff')?.classList.contains('d2h-d-none');
+    const row = mode === 'diff' && !collapsed && slots.tbody && lineRow(slots.tbody, file.isDeleted ? 'old' : 'new', goTo.line, true);
+    if (!row) {
+      setMode('source');
+      setSourceLine({ line: goTo.line, seq: goTo.seq });
+      return;
+    }
+    row.classList.remove('goto-line');
+    void row.offsetWidth; // restart the highlight when going to the same line again
+    row.classList.add('goto-line');
+    row.scrollIntoView({ block: 'center' });
+    const clear = setTimeout(() => row.classList.remove('goto-line'), 2000);
+    return () => clearTimeout(clear);
+  }, [goTo, slots]);
 
   // Rows for line threads, recreated when diff2html redraws or threads move; not when an answer streams in.
   const placedKey = (placed ?? []).map(p => `${p.thread.id}:${p.side}:${p.afterLine}`).join(',');
@@ -144,7 +168,8 @@ export function DiffView({ index, file, head, base, viewed, onViewed, placed, st
       <div ref={container} />
       {slots && createPortal(<ViewToggle mode={mode} markdown={isMarkdown(file)} onChange={setMode} />, slots.toggle)}
       {slots && mode !== 'diff' && createPortal(
-        <FileView file={file} head={head} base={base} mode={mode} hljs={slots.hljs} lang={slots.lang} />, slots.view)}
+        <FileView file={file} head={head} base={base} mode={mode} hljs={slots.hljs} lang={slots.lang}
+          goToLine={mode === 'source' ? sourceLine : null} />, slots.view)}
       {askSlot && selection && createPortal(
         <button class="ask-lines" onClick={ask} disabled={!status?.available} title={status?.available ? '' : status?.message}>
           <Octicon icon={icons.commentDiscussion} /> Ask Claude about {selection.lines.length === 1 ? 'this line' : `these ${selection.lines.length} lines`}
