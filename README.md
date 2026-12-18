@@ -53,6 +53,9 @@ quiff starts the server, opens `http://localhost:8790/` in your browser and keep
 QUIFF_PORT=9000 ~/workspace/quiff/bin/quiff
 ```
 
+If the port is in use (say, another repository is already open in quiff), quiff takes the next free one. "Viewed"
+marks and Claude threads are kept per port, so a session on another port starts without them.
+
 ### Use it as `git quiff`
 
 ```bash

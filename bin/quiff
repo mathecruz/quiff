@@ -7,6 +7,17 @@ PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 JAR="${PROJECT_DIR}/target/quarkus-app/quarkus-run.jar"
 PORT="${QUIFF_PORT:-8790}"
 REPO="$(git rev-parse --show-toplevel)"
+
+# Another quiff (or anything else) may already listen on the port: take the next free one.
+FIRST_PORT="${PORT}"
+LAST_PORT=$((FIRST_PORT + 49))
+while lsof -iTCP:"${PORT}" -sTCP:LISTEN >/dev/null 2>&1; do
+    if (( PORT >= LAST_PORT )); then
+        echo "No free port from ${FIRST_PORT} to ${LAST_PORT}" >&2
+        exit 1
+    fi
+    PORT=$((PORT + 1))
+done
 URL="http://localhost:${PORT}/"
 [[ $# -gt 0 ]] && URL+="?base=$1&head=WORKTREE"
 
