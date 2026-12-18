@@ -197,7 +197,7 @@ export function DiffView({ index, file, head, base, viewed, onViewed, placed, st
       <div ref={container} />
       {slots && createPortal(<ViewToggle mode={mode} rendered={renderLabel(file)} editable={isEditable(file, head)} onChange={changeMode} />, slots.toggle)}
       {slots && mode === 'edit' && createPortal(
-        <DocEditor file={file} hljs={slots.hljs} onSaved={onSaved} />, slots.view)}
+        <DocEditor file={file} base={base} hljs={slots.hljs} onSaved={onSaved} />, slots.view)}
       {slots && mode !== 'diff' && mode !== 'edit' && createPortal(
         <FileView file={file} head={head} base={base} mode={mode} hljs={slots.hljs} lang={slots.lang}
           goToLine={mode === 'source' ? sourceLine : null} />, slots.view)}
