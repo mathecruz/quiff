@@ -1,48 +1,25 @@
-// GitHub's "View file": the whole file instead of its diff, as highlighted source or, for Markdown, rendered.
+// GitHub's "View file": the whole file instead of its diff, as highlighted source or rendered (see render.js).
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { marked } from 'marked';
-import DOMPurify from 'dompurify';
 import { api } from './api.js';
 import { highlight } from './expanders.js';
+import { previewDocument, renderDocument, renderKind } from './render.js';
 
-export function isMarkdown(file) {
-  return /\.(md|markdown)$/i.test(file.isDeleted ? file.oldName : file.newName);
-}
-
-function rawUrl(ref, path) {
-  return '/api/raw?' + new URLSearchParams({ ref, path });
-}
-
-// A relative link or image in a Markdown file, resolved against the file's folder like GitHub does
-// ("/" is the repository root). Null for absolute URLs and in-page anchors.
-function repoPath(dir, href) {
-  if (!href || /^([a-z][a-z0-9+.-]*:|\/\/|#)/i.test(href)) return null;
-  return decodeURIComponent(new URL(href, 'file:///' + dir).pathname.slice(1));
-}
-
-// The Markdown comes from the repository and may contain raw HTML, so it is sanitized before anything else.
-function renderMarkdown(text, ref, path, hljs) {
-  const body = document.createElement('div');
-  body.innerHTML = DOMPurify.sanitize(marked.parse(text));
-  const dir = path.slice(0, path.lastIndexOf('/') + 1);
-  body.querySelectorAll('img[src]').forEach(img => {
-    const file = repoPath(dir, img.getAttribute('src'));
-    if (file) img.src = rawUrl(ref, file);
-  });
-  body.querySelectorAll('a[href]').forEach(a => {
-    const href = a.getAttribute('href');
-    if (href.startsWith('#')) return;
-    const file = repoPath(dir, href);
-    if (file) a.href = rawUrl(ref, file);
-    a.target = '_blank';
-    a.rel = 'noopener noreferrer';
-  });
-  body.querySelectorAll('pre > code').forEach(code => {
-    const lang = [...code.classList].find(c => c.startsWith('language-'))?.slice('language-'.length);
-    code.innerHTML = highlight(hljs, code.textContent, lang);
-    code.classList.add('hljs');
-  });
-  return body.innerHTML;
+// An HTML page shown like a browser would, in an iframe that runs no scripts and cannot navigate quiff. The page is
+// same-origin so it can load fonts and images from /api/raw; without allow-scripts that gives it no access to quiff.
+function HtmlPreview({ text, ref, path }) {
+  const [doc, setDoc] = useState(null);
+  useEffect(() => {
+    let stale = false;
+    setDoc(null);
+    previewDocument(text, ref, path).then(d => !stale && setDoc(d));
+    return () => { stale = true; };
+  }, [text, ref, path]);
+  if (doc === null) return <div class="file-view-message">Loading…</div>;
+  return (
+    <div class="html-preview">
+      <iframe sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" srcdoc={doc} title={'Preview of ' + path} />
+    </div>
+  );
 }
 
 export function FileView({ file, head, base, mode, hljs, lang }) {
@@ -60,13 +37,16 @@ export function FileView({ file, head, base, mode, hljs, lang }) {
   }, [ref, path]);
 
   const { text, error } = content;
+  const kind = renderKind(file);
+  const preview = mode === 'rendered' && kind === 'html';
   const html = useMemo(() => {
-    if (text === undefined) return null;
-    return mode === 'rendered' ? renderMarkdown(text, ref, path, hljs) : highlight(hljs, text, lang);
+    if (text === undefined || preview) return null;
+    return mode === 'rendered' ? renderDocument(kind, text, ref, path, hljs) : highlight(hljs, text, lang);
   }, [text, mode]);
 
   if (file.isBinary) return <div class="file-view-message">Binary file not shown.</div>;
   if (error) return <div class="file-view-message error">{error.message}</div>;
+  if (text !== undefined && preview) return <HtmlPreview text={text} ref={ref} path={path} />;
   if (html === null) return <div class="file-view-message">Loading…</div>;
   if (mode === 'rendered') return <div class="markdown-body" dangerouslySetInnerHTML={{ __html: html }} />;
   const numbers = text.split('\n').map((_, i) => i + 1).join('\n');

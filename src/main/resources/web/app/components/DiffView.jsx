@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { createPortal } from 'preact/compat';
 import { Diff2HtmlUI } from 'diff2html/lib-esm/ui/js/diff2html-ui';
 import { addExpanders } from './expanders.js';
-import { FileView, isMarkdown } from './FileView.jsx';
+import { FileView } from './FileView.jsx';
+import { renderLabel } from './render.js';
 import { attachLineSelection } from './lineSelection.js';
 import { Thread, threadProps } from './Thread.jsx';
 import { Octicon, icons } from './Octicon.jsx';
@@ -30,8 +31,8 @@ export function currentFileIndex(count) {
   return -1;
 }
 
-function ViewToggle({ mode, markdown, onChange }) {
-  const modes = [['diff', 'Diff'], ['source', 'Source'], ...(markdown ? [['rendered', 'Rendered']] : [])];
+function ViewToggle({ mode, rendered, onChange }) {
+  const modes = [['diff', 'Diff'], ['source', 'Source'], ...(rendered ? [['rendered', rendered]] : [])];
   return modes.map(([value, label]) => (
     <button key={value} class={mode === value ? 'selected' : ''} aria-pressed={mode === value} onClick={() => onChange(value)}>
       {label}
@@ -142,7 +143,7 @@ export function DiffView({ index, file, head, base, viewed, onViewed, placed, st
   return (
     <div id={diffId(index)}>
       <div ref={container} />
-      {slots && createPortal(<ViewToggle mode={mode} markdown={isMarkdown(file)} onChange={setMode} />, slots.toggle)}
+      {slots && createPortal(<ViewToggle mode={mode} rendered={renderLabel(file)} onChange={setMode} />, slots.toggle)}
       {slots && mode !== 'diff' && createPortal(
         <FileView file={file} head={head} base={base} mode={mode} hljs={slots.hljs} lang={slots.lang} />, slots.view)}
       {askSlot && selection && createPortal(

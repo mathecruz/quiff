@@ -84,6 +84,23 @@
       <scope>provided</scope>
     </dependency>
     <dependency>
+      <groupId>org.mvnpm.at.asciidoctor</groupId>
+      <artifactId>core</artifactId>
+      <version>3.0.4</version>
+      <scope>provided</scope>
+      <exclusions>
+        <!-- The browser build quiff imports already contains the Opal runtime and needs no XMLHttpRequest shim. -->
+        <exclusion>
+          <groupId>org.mvnpm.at.asciidoctor</groupId>
+          <artifactId>opal-runtime</artifactId>
+        </exclusion>
+        <exclusion>
+          <groupId>org.mvnpm</groupId>
+          <artifactId>unxhr</artifactId>
+        </exclusion>
+      </exclusions>
+    </dependency>
+    <dependency>
       <groupId>org.mvnpm</groupId>
       <artifactId>dompurify</artifactId>
       <version>3.5.1</version>
