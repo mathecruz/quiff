@@ -86,6 +86,11 @@ button:hover { background: var(--hover); }
 .file-source { position: relative; display: flex; overflow: auto; font: 12px/20px ui-monospace, SFMono-Regular, Menlo, monospace; }
 .source-line-mark { position: absolute; left: 0; right: 0; height: 20px; pointer-events: none; background: color-mix(in srgb, var(--brand-yellow) 30%, transparent); animation: goto-fade 2s ease-out forwards; }
 .file-source pre { margin: 0; padding: 8px 10px; }
+/* Change markers: green on added/changed lines, red where lines were deleted (hover shows them). */
+.change-note { padding: 6px 16px; font-size: 12px; color: var(--fg-muted); border-bottom: 1px solid var(--border); }
+.gutter-added, .gutter-deleted { position: absolute; left: 0; width: 4px; z-index: 1; }
+.gutter-added { background: var(--add); pointer-events: none; }
+.gutter-deleted { width: 8px; height: 8px; margin-top: -4px; background: var(--del); clip-path: polygon(0 0, 100% 50%, 0 100%); cursor: help; }
 .file-source .gutter { text-align: right; color: var(--fg-muted); background: var(--bg-subtle); border-right: 1px solid var(--border); user-select: none; }
 .file-source .code { flex: 1; }
 .file-source code.hljs { padding: 0; background: none; }
