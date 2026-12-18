@@ -15,15 +15,16 @@ import jakarta.ws.rs.BadRequestException;
 @ApplicationScoped
 public class Repo {
 
-    // Refuse anything git could read as an option or a revision expression.
-    private static final Pattern SAFE_REF = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._/\\-]*");
+    // Refuse anything git could read as an option or a revision expression (~ ^ : @{ .. and the like), but accept
+    // the other characters branch names use, such as '#' in "user/Fix_#123".
+    private static final Pattern SAFE_REF = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._/#+,=@!%\\-]*");
 
     @Inject
     Git git;
 
     /** The commit a ref names; {@link BadRequestException} if the ref is unsafe or unknown. */
     public String resolve(String ref) {
-        if (ref == null || ref.isBlank() || !SAFE_REF.matcher(ref).matches()) {
+        if (ref == null || ref.isBlank() || !SAFE_REF.matcher(ref).matches() || ref.contains("..")) {
             throw new BadRequestException("Invalid ref: " + ref);
         }
         String sha = git.run(Set.of(0, 1, 128), "rev-parse", "--verify", "--quiet", "--end-of-options",

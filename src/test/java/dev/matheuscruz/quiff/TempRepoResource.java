@@ -55,6 +55,8 @@ public class TempRepoResource implements QuarkusTestResourceLifecycleManager {
             Files.writeString(repo.resolve("feature.txt"), "feature\n");
             git("add", ".");
             git("commit", "-m", "add feature");
+            // Git allows '#' in branch names, as in "user/Fix_#123".
+            git("branch", "fix/#12");
 
             Files.writeString(repo.resolve("app.txt"), "one\ntwo staged\n");
             git("add", "app.txt");

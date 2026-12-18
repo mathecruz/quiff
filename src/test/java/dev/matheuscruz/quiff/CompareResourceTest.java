@@ -91,8 +91,16 @@ class CompareResourceTest {
     }
 
     @Test
+    void compares_branches_with_a_hash_in_the_name() {
+        given().queryParam("base", "main").queryParam("head", "fix/#12").get("/api/compare").then().statusCode(200)
+                .body("diff", containsString("+feature"));
+    }
+
+    @Test
     void rejects_option_like_refs() {
         given().queryParam("base", "--output=/tmp/x").get("/api/compare").then().statusCode(400);
         given().queryParam("base", "does-not-exist").get("/api/compare").then().statusCode(400);
+        given().queryParam("base", "main~1").get("/api/compare").then().statusCode(400);
+        given().queryParam("base", "main@{1}").get("/api/compare").then().statusCode(400);
     }
 }
