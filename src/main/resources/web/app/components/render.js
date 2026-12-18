@@ -49,41 +49,49 @@ let asciidoctor;
 
 const OPTIONS = { safe: 'secure', attributes: { showtitle: true } };
 
-// 'secure' leaves include:: directives as links and ignores attributes that would read files. With `lines`, every
-// block gets the role quiff-line-<n>, n being the line it starts on (see tagAsciidocLines).
-function asciidocToHtml(text, lines = false) {
+// Marks the line tags quiff adds, so tags written in the file itself (a data-ql span, a quiff-line role) are not
+// mistaken for them.
+const nonce = () => Math.random().toString(36).slice(2, 10);
+
+// 'secure' leaves include:: directives as links and ignores attributes that would read files. With a `tag`, every
+// block gets the role quiff-line-<tag>-<n>, n being the line it starts on (see tagAsciidocLines).
+function asciidocToHtml(text, tag = null) {
   asciidoctor ??= Asciidoctor();
-  if (!lines) return asciidoctor.convert(text, OPTIONS);
+  if (!tag) return asciidoctor.convert(text, OPTIONS);
   const doc = asciidoctor.load(text, { ...OPTIONS, sourcemap: true });
   for (const block of doc.findBy()) {
     const line = block.getLineNumber?.();
-    if (line) block.addRole('quiff-line-' + line);
+    if (line) block.addRole(`quiff-line-${tag}-${line}`);
   }
   return doc.convert();
 }
 
-// Markdown as HTML with an empty <span data-ql="n"> before each top-level block, n being the line it starts on. The
-// document is still rendered in one piece, so raw HTML that spans blocks (<details>…</details>) stays intact.
-function markdownWithLines(text) {
+// Markdown as HTML with an empty <span data-ql="<tag>:<i>"> before each top-level block, i being its token's index.
+// The document is still rendered in one piece, so raw HTML that spans blocks (<details>…</details>) stays intact.
+// Raw HTML and link definitions get no sentinel; their start lines are returned as boundaries (see changedBlocks).
+function markdownWithLines(text, tag) {
   const tokens = marked.lexer(text);
   tokenLines(tokens);
   const tagged = Object.assign([], { links: tokens.links });
-  for (const token of tokens) {
-    if (token.type !== 'space' && token.type !== 'html') {
-      const sentinel = `<span data-ql="${token.line}"></span>`;
+  const boundaries = [];
+  tokens.forEach((token, i) => {
+    if (token.type === 'html' || token.type === 'def') boundaries.push(token.line);
+    else if (token.type !== 'space') {
+      const sentinel = `<span data-ql="${tag}:${i}"></span>`;
       tagged.push({ type: 'html', block: true, pre: false, raw: sentinel, text: sentinel });
     }
     tagged.push(token);
-  }
-  return { html: marked.parser(tagged), tokens };
+  });
+  return { html: marked.parser(tagged), tokens, boundaries };
 }
 
 // Moves the line numbers left by markdownWithLines onto the blocks as data-line, list items and table rows included.
-function tagMarkdownLines(body, tokens) {
-  const byLine = new Map(tokens.filter(t => t.line !== undefined).map(t => [t.line, t]));
+function tagMarkdownLines(body, tokens, tag) {
   body.querySelectorAll('span[data-ql]').forEach(sentinel => {
+    const [sentinelTag, index] = sentinel.dataset.ql.split(':');
+    if (sentinelTag !== tag) return;
     const block = sentinel.nextElementSibling;
-    const token = byLine.get(Number(sentinel.dataset.ql));
+    const token = tokens[Number(index)];
     sentinel.remove();
     if (!block || !token) return;
     block.dataset.line = token.line;
@@ -96,13 +104,23 @@ function tagMarkdownLines(body, tokens) {
   });
 }
 
-function tagAsciidocLines(body) {
-  body.querySelectorAll('[class*="quiff-line-"]').forEach(element => {
-    const role = [...element.classList].find(c => c.startsWith('quiff-line-'));
+// Turns the quiff-line roles into data-line. A section's role goes on its heading: the section's own lines are only
+// the heading's, and a bar beside the whole section would say all of it changed.
+function tagAsciidocLines(body, tag) {
+  const prefix = `quiff-line-${tag}-`;
+  body.querySelectorAll(`[class*="${prefix}"]`).forEach(element => {
+    const role = [...element.classList].find(c => c.startsWith(prefix));
     element.classList.remove(role);
     if (!element.classList.length) element.removeAttribute('class');
-    element.dataset.line ??= role.slice('quiff-line-'.length);
+    const isSection = [...element.classList].some(c => /^sect[0-6]$/.test(c));
+    const target = isSection ? element.querySelector(':scope > :is(h1, h2, h3, h4, h5, h6)') ?? element : element;
+    target.dataset.line ??= role.slice(prefix.length);
   });
+}
+
+// Only quiff's own line tags count: data-line attributes written in the file are dropped before tagging.
+function dropDataLines(body) {
+  body.querySelectorAll('[data-line]').forEach(element => element.removeAttribute('data-line'));
 }
 
 // A red mark where lines were deleted, its title the deleted text. It goes inside the block (a first cell for table
@@ -115,10 +133,11 @@ function deletedMark(removed) {
 }
 
 // Green bars on the blocks holding added or changed lines, red marks where lines were deleted (see changedBlocks).
-function markChanges(body, changes, text) {
+function markChanges(body, changes, text, boundaries) {
   const blocks = [...body.querySelectorAll('[data-line]')];
   const lines = text.split('\n');
-  const { added, deletedBefore, deletedAtEnd } = changedBlocks(blocks.map(b => Number(b.dataset.line)), lines.length, changes, lines);
+  const starts = blocks.map(b => Number(b.dataset.line));
+  const { added, deletedBefore, deletedAtEnd } = changedBlocks(starts, lines.length, changes, lines, boundaries);
   blocks.forEach((element, i) => {
     if (!added[i] && !deletedBefore.has(i)) return;
     // A <pre> scrolls, which would clip marks drawn beside it, so they go on a wrapper.
@@ -147,15 +166,20 @@ function markChanges(body, changes, text) {
 // so it is sanitized before anything else. With `changes` (see changes.js), changed blocks are marked.
 export function renderDocument(kind, text, ref, path, hljs, changes = null) {
   const body = document.createElement('div');
+  const tag = nonce();
+  let boundaries = [];
   if (!changes) {
     body.innerHTML = DOMPurify.sanitize(kind === 'asciidoc' ? asciidocToHtml(text) : marked.parse(text));
   } else if (kind === 'asciidoc') {
-    body.innerHTML = DOMPurify.sanitize(asciidocToHtml(text, true));
-    tagAsciidocLines(body);
+    body.innerHTML = DOMPurify.sanitize(asciidocToHtml(text, tag));
+    dropDataLines(body);
+    tagAsciidocLines(body, tag);
   } else {
-    const { html, tokens } = markdownWithLines(text);
-    body.innerHTML = DOMPurify.sanitize(html);
-    tagMarkdownLines(body, tokens);
+    const rendered = markdownWithLines(text, tag);
+    boundaries = rendered.boundaries;
+    body.innerHTML = DOMPurify.sanitize(rendered.html);
+    dropDataLines(body);
+    tagMarkdownLines(body, rendered.tokens, tag);
   }
   const dir = folder(path);
   body.querySelectorAll('img[src]').forEach(img => {
@@ -175,8 +199,10 @@ export function renderDocument(kind, text, ref, path, hljs, changes = null) {
     code.innerHTML = highlight(hljs, code.textContent, lang);
     code.classList.add('hljs');
   });
-  if (changes) markChanges(body, changes, text);
-  return body.innerHTML;
+  if (!changes) return body.innerHTML;
+  markChanges(body, changes, text, boundaries);
+  // The marks were added after sanitizing; sanitize again so nothing they touched can turn into markup.
+  return DOMPurify.sanitize(body.innerHTML);
 }
 
 async function fetchText(ref, path) {

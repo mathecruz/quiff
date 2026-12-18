@@ -80,3 +80,18 @@ test('changedBlocks places deletions', () => {
   assert.deepEqual([...atEnd.deletedBefore], []);
   assert.deepEqual(atEnd.deletedAtEnd, ['end']);
 });
+
+test('changesFromTexts gives up on huge rewrites', () => {
+  const old = Array.from({ length: 5000 }, (_, i) => 'old ' + i).join('\n');
+  const rewritten = Array.from({ length: 5000 }, (_, i) => 'new ' + i).join('\n');
+  const began = performance.now();
+  assert.equal(changesFromTexts(old, rewritten), null);
+  assert.ok(performance.now() - began < 500, 'took ' + (performance.now() - began) + ' ms');
+});
+
+test('changedBlocks ends ranges at boundaries it never marks', () => {
+  // A heading at 1, raw HTML at 3..5 (a boundary), a paragraph at 7: a change on line 4 paints nothing.
+  const lines = ['# T', '', '<p>', 'x', '</p>', '', 'para'];
+  const { added } = changedBlocks([1, 7], 7, [{ start: 4, count: 1, removed: [] }], lines, [3]);
+  assert.deepEqual(added, [false, false]);
+});

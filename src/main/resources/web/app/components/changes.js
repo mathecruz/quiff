@@ -41,12 +41,17 @@ function splitLines(text) {
   return lines;
 }
 
-/** The changes that turn oldText into newText. */
+// Past this many inserted plus deleted lines the diff costs seconds on every pause in typing, so it gives up.
+const MAX_EDIT_LENGTH = 1000;
+
+/** The changes that turn oldText into newText, or null when they are too many to work out quickly. */
 export function changesFromTexts(oldText, newText) {
+  const parts = diffArrays(splitLines(oldText), splitLines(newText), { maxEditLength: MAX_EDIT_LENGTH });
+  if (!parts) return null;
   const changes = [];
   let line = 1;
   let pending = null;
-  for (const part of diffArrays(splitLines(oldText), splitLines(newText))) {
+  for (const part of parts) {
     if (!part.added && !part.removed) {
       if (pending) changes.push(pending);
       pending = null;
@@ -90,13 +95,14 @@ export function tokenLines(tokens, first = 1) {
 /**
  * Maps changes onto rendered blocks, given each block's start line in document order. A block runs to the line
  * before the next greater start (the last one to lineCount); of blocks sharing a start only the last, the innermost,
- * is marked. added[i]: block i holds an added line that is not blank. Pure deletions go before the first marked block
- * at or after them (deletedBefore, by block index), or after everything (deletedAtEnd).
+ * is marked. `boundaries` are start lines of content that ends the block before it but is never marked itself (raw
+ * HTML, link definitions). added[i]: block i holds an added line that is not blank. Pure deletions go before the
+ * first marked block at or after them (deletedBefore, by block index), or after everything (deletedAtEnd).
  */
-export function changedBlocks(starts, lineCount, changes, lines) {
+export function changedBlocks(starts, lineCount, changes, lines, boundaries = []) {
   const last = new Map(starts.map((start, i) => [start, i]));
   const markable = starts.map((start, i) => last.get(start) === i);
-  const sorted = [...last.keys()].sort((a, b) => a - b);
+  const sorted = [...new Set([...last.keys(), ...boundaries])].sort((a, b) => a - b);
   const end = start => {
     const next = sorted.find(s => s > start);
     return next === undefined ? lineCount : next - 1;
