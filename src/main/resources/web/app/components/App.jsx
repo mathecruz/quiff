@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { parse } from 'diff2html';
-import { WORKTREE, api } from './api.js';
+import { WORKTREE, api, sortFiles } from './api.js';
 import { RefPicker, pickRef } from './RefPicker.jsx';
 import { Summary } from './Summary.jsx';
 import { Commits } from './Commits.jsx';
@@ -75,7 +75,7 @@ export function App() {
     setResult(r => ({ ...r, loading: true }));
     api('/api/compare?' + params).then(data => {
       if (stale) return;
-      const files = parse(data.diff, { matching: 'lines' });
+      const files = sortFiles(parse(data.diff, { matching: 'lines' }));
       lastOpened = -1;
       const key = viewedKey(refs.repository, range);
       setResult({ data, files, key });
