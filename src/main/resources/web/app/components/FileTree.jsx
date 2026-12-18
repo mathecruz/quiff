@@ -3,7 +3,8 @@ import { fileName, fileStatus } from './api.js';
 import { Octicon, icons } from './Octicon.jsx';
 import { currentFileIndex } from './DiffView.jsx';
 
-// Folder tree like GitHub's: chains of single-child folders collapse into one row.
+// Folder tree like GitHub's: chains of single-child folders collapse into one row. Files come in tree order
+// (sortFiles), so folders and files keep it without sorting again.
 function buildTree(files) {
   const root = { dirs: new Map(), files: [] };
   files.forEach((f, index) => {
@@ -24,7 +25,7 @@ function rows(node, depth, path, props) {
   const { query, viewed, selected, onSelect, collapsed, onToggle } = props;
   const indent = { paddingLeft: `${8 + depth * 14}px` };
   const out = [];
-  for (let [name, child] of [...node.dirs].sort(([a], [b]) => a.localeCompare(b))) {
+  for (let [name, child] of node.dirs) {
     while (child.files.length === 0 && child.dirs.size === 1) {
       const [[next, grandchild]] = child.dirs;
       name += '/' + next;
@@ -44,7 +45,7 @@ function rows(node, depth, path, props) {
     }
     out.push(...rows(child, depth + 1, dir + '/', props));
   }
-  for (const { name, file, index } of [...node.files].sort((a, b) => a.name.localeCompare(b.name))) {
+  for (const { name, file, index } of node.files) {
     const full = fileName(file);
     if (!full.toLowerCase().includes(query)) continue;
     out.push(
@@ -57,7 +58,7 @@ function rows(node, depth, path, props) {
   return out;
 }
 
-export function FileTree({ files, filter, onFilter, viewed, onSelect }) {
+export function FileTree({ files, filter, onFilter, viewed, onSelect, modKey }) {
   const tree = useMemo(() => buildTree(files), [files]);
   // Paths of collapsed folders; folders start expanded and stay collapsed across base/compare changes.
   const [collapsed, setCollapsed] = useState(new Set());
@@ -104,7 +105,7 @@ export function FileTree({ files, filter, onFilter, viewed, onSelect }) {
   return (
     <nav class="tree" ref={nav}>
       <div class="tree-header">
-        <input class="tree-filter" placeholder="Filter files…" value={filter} onInput={e => onFilter(e.currentTarget.value)} />
+        <input class="tree-filter" placeholder="Filter files…" title={`Filter files (${modKey}O to go to a file, ${modKey}L to go to a line)`} value={filter} onInput={e => onFilter(e.currentTarget.value)} />
         <button class="tree-locate" title="Select current file in the tree" disabled={!files.length} onClick={locate}>
           <Octicon icon={icons.crosshairs} />
         </button>

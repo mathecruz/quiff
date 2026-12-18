@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { parse } from 'diff2html';
-import { WORKTREE, api } from './api.js';
+import { WORKTREE, api, sortFiles } from './api.js';
 import { RefPicker, pickRef } from './RefPicker.jsx';
 import { Summary } from './Summary.jsx';
 import { Commits } from './Commits.jsx';
 import { FileTree } from './FileTree.jsx';
-import { DiffView, diffId } from './DiffView.jsx';
+import { DiffView, currentFileIndex, diffId } from './DiffView.jsx';
+import { GoToFile, GoToLine, isMac, modKey } from './GoTo.jsx';
 import { loadViewed, saveViewed, viewedKey } from './viewed.js';
 import { claudeStatus } from './ask.js';
 import { anchorThreads, newThread, threadsKey, useThreads } from './threads.js';
@@ -15,8 +16,20 @@ import { Octicon, icons } from './Octicon.jsx';
 const NO_FILES = [];
 const NO_THREADS = [];
 
+// The file last opened from the tree or ⌘O. ⌘L prefers it while it is on screen: after going to a line near its top,
+// the file above can still reach below the navbar, which would make it the "current" one.
+let lastOpened = -1;
+
 function scrollToFile(index) {
+  lastOpened = index;
   document.getElementById(diffId(index))?.querySelector('.d2h-file-wrapper')?.scrollIntoView({ behavior: 'smooth' });
+}
+
+function lineTargetIndex(count) {
+  const rect = lastOpened >= 0 && lastOpened < count && document.getElementById(diffId(lastOpened))?.getBoundingClientRect();
+  const navbar = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--nav-h'));
+  if (rect && rect.height && rect.bottom > navbar && rect.top < innerHeight) return lastOpened;
+  return currentFileIndex(count);
 }
 
 export function App() {
@@ -31,6 +44,10 @@ export function App() {
   const [viewed, setViewed] = useState(new Set());
   const [status, setStatus] = useState(null);
   const [panelOpen, setPanelOpen] = useState(false);
+  // The open ⌘O / ⌘L dialog: { kind: 'file' } or { kind: 'line', index }.
+  const [dialog, setDialog] = useState(null);
+  // The last "go to line" request, { index, line, seq }; seq makes a repeated request run again.
+  const [goTo, setGoTo] = useState(null);
   // Threads belong to the compared refs, not to one load of them: keyed without "Hide whitespace".
   const store = useThreads(refs && range ? threadsKey(refs.repository, range) : null);
 
@@ -58,7 +75,8 @@ export function App() {
     setResult(r => ({ ...r, loading: true }));
     api('/api/compare?' + params).then(data => {
       if (stale) return;
-      const files = parse(data.diff, { matching: 'lines' });
+      const files = sortFiles(parse(data.diff, { matching: 'lines' }));
+      lastOpened = -1;
       const key = viewedKey(refs.repository, range);
       setResult({ data, files, key });
       setViewed(loadViewed(key, files));
@@ -69,6 +87,34 @@ export function App() {
   useEffect(() => {
     if (result.key && !result.loading) saveViewed(result.key, result.files, viewed);
   }, [result, viewed]);
+
+  // ⌘O / Ctrl+O and ⌘L / Ctrl+L, also while typing in a field; the browser's own actions are suppressed.
+  const filesRef = useRef(NO_FILES);
+  filesRef.current = result.files ?? NO_FILES;
+  useEffect(() => {
+    const onKey = e => {
+      const mod = isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
+      const key = e.key.toLowerCase();
+      if (!mod || e.altKey || e.shiftKey || (key !== 'o' && key !== 'l')) return;
+      e.preventDefault();
+      if (key === 'o') {
+        setTab('files');
+        setDialog({ kind: 'file' });
+      } else {
+        const index = lineTargetIndex(filesRef.current.length);
+        if (index >= 0) setDialog({ kind: 'line', index });
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, []);
+
+  const goToFile = (index, line) => {
+    setTab('files');
+    lastOpened = index;
+    if (line) setGoTo(previous => ({ index, line, seq: (previous?.seq ?? 0) + 1 }));
+    else requestAnimationFrame(() => scrollToFile(index));
+  };
 
   const onViewed = (index, checked) => setViewed(previous => {
     const next = new Set(previous);
@@ -94,7 +140,8 @@ export function App() {
   else if (loading) diff = <div class="empty">Loading…</div>;
   else if (files && !files.length) diff = <div class="empty">No changes between these refs.</div>;
   else if (files) diff = files.map((file, index) => <DiffView key={index} index={index} file={file} head={data.head} base={data.mergeBase} viewed={viewed.has(index)} onViewed={onViewed}
-    placed={placed.get(index) ?? NO_THREADS} store={store} context={askContext} status={status} onNewThread={onNewThread} />);
+    placed={placed.get(index) ?? NO_THREADS} store={store} context={askContext} status={status} onNewThread={onNewThread}
+    goTo={goTo?.index === index ? goTo : null} />);
 
   // Both panels stay mounted so switching tabs keeps expanded context and "Viewed" checkboxes.
   const tabButton = (name, label, count) => (
@@ -124,13 +171,18 @@ export function App() {
 
       <section class={tab === 'commits' ? '' : 'hidden'}>{data && <Commits commits={data.commits} />}</section>
       <section class={'layout' + (panelOpen && askContext ? ' with-panel' : '') + (tab === 'files' ? '' : ' hidden')}>
-        <FileTree files={files ?? NO_FILES} filter={filter} onFilter={setFilter} viewed={viewed} onSelect={scrollToFile} />
+        <FileTree files={files ?? NO_FILES} filter={filter} onFilter={setFilter} viewed={viewed} onSelect={scrollToFile} modKey={modKey} />
         <div>{diff}</div>
         {panelOpen && askContext && (
           <AskPanel store={store} threads={changeThreads} outdated={outdated} context={askContext} status={status}
             onNew={openPanelWith} onClose={() => setPanelOpen(false)} />
         )}
       </section>
+
+      {dialog?.kind === 'file' && <GoToFile files={files ?? NO_FILES} onOpen={goToFile} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'line' && files?.[dialog.index] && (
+        <GoToLine file={files[dialog.index]} onGo={line => goToFile(dialog.index, line)} onClose={() => setDialog(null)} />
+      )}
     </div>
   );
 }

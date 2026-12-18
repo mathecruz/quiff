@@ -1,5 +1,5 @@
 // GitHub's "View file": the whole file instead of its diff, as highlighted source or rendered (see render.js).
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { api } from './api.js';
 import { highlight } from './expanders.js';
 import { previewDocument, renderDocument, renderKind } from './render.js';
@@ -22,7 +22,11 @@ function HtmlPreview({ text, ref, path }) {
   );
 }
 
-export function FileView({ file, head, base, mode, hljs, lang }) {
+// The Source view's fixed line height and top padding, in px (see .file-source in style.css).
+const LINE_HEIGHT = 20, PADDING_TOP = 8;
+
+// goToLine: { line, seq } to scroll to and highlight in the Source view; lines past the end go to the last line.
+export function FileView({ file, head, base, mode, hljs, lang, goToLine }) {
   // A deleted file only exists on the base side.
   const [ref, path] = file.isDeleted ? [base, file.oldName] : [head, file.newName];
   const [content, setContent] = useState({});
@@ -39,6 +43,11 @@ export function FileView({ file, head, base, mode, hljs, lang }) {
   const { text, error } = content;
   const kind = renderKind(file);
   const preview = mode === 'rendered' && kind === 'html';
+  const mark = useRef(null);
+  const lineCount = text === undefined ? 0 : text.split('\n').length;
+  const target = goToLine && lineCount ? Math.min(goToLine.line, lineCount) : null;
+  useEffect(() => { if (target) mark.current?.scrollIntoView({ block: 'center' }); }, [goToLine?.seq, target]);
+
   const html = useMemo(() => {
     if (text === undefined || preview) return null;
     return mode === 'rendered' ? renderDocument(kind, text, ref, path, hljs) : highlight(hljs, text, lang);
@@ -52,6 +61,7 @@ export function FileView({ file, head, base, mode, hljs, lang }) {
   const numbers = text.split('\n').map((_, i) => i + 1).join('\n');
   return (
     <div class="file-source">
+      {target && <div key={goToLine.seq} ref={mark} class="source-line-mark" style={{ top: `${PADDING_TOP + (target - 1) * LINE_HEIGHT}px` }} />}
       <pre class="gutter">{numbers}</pre>
       <pre class="code"><code class="hljs" dangerouslySetInnerHTML={{ __html: html }} /></pre>
     </div>
