@@ -4,17 +4,26 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 import jakarta.inject.Inject;
 import jakarta.ws.rs.BadRequestException;
+import jakarta.ws.rs.ClientErrorException;
+import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.DefaultValue;
 import jakarta.ws.rs.GET;
+import jakarta.ws.rs.HeaderParam;
 import jakarta.ws.rs.NotFoundException;
+import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
@@ -37,6 +46,9 @@ public class CompareResource {
     private static final Map<String, String> RAW_TYPES = Map.of(
             "png", "image/png", "jpg", "image/jpeg", "jpeg", "image/jpeg", "gif", "image/gif",
             "webp", "image/webp", "svg", "image/svg+xml", "ico", "image/x-icon", "pdf", "application/pdf");
+
+    // The documentation files the page can edit and save (see save()).
+    private static final Pattern EDITABLE = Pattern.compile("(?i).+\\.(md|markdown|adoc|asciidoc|asc)");
 
     @Inject
     Git git;
@@ -92,6 +104,53 @@ public class CompareResource {
                 .header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
                 .header("X-Content-Type-Options", "nosniff")
                 .build();
+    }
+
+    /**
+     * Saves a Markdown or AsciiDoc file of the working tree, edited on the page. {@code expected} is the SHA-256 of
+     * the file as the page loaded it: if the file changed on disk since (in an editor, say), nothing is written and
+     * the answer is 409. Only existing regular files inside the repository; OriginFilter keeps other pages out.
+     */
+    @PUT
+    @Path("/file")
+    @Consumes(MediaType.TEXT_PLAIN)
+    public Response save(@QueryParam("path") String path, @HeaderParam("X-Quiff-Expected-SHA256") String expected,
+            byte[] body) {
+        if (expected == null || expected.isBlank()) {
+            throw new BadRequestException("Missing X-Quiff-Expected-SHA256");
+        }
+        if (path == null || !EDITABLE.matcher(path).matches()) {
+            throw new BadRequestException("Only Markdown and AsciiDoc files can be edited: " + path);
+        }
+        java.nio.file.Path file = repo.repoPath(path);
+        if (Files.isSymbolicLink(file)) {
+            throw new BadRequestException("Symlinks cannot be edited: " + path);
+        }
+        byte[] current = readWorktreeFile(file);
+        if (!sha256(current).equalsIgnoreCase(expected.strip())) {
+            throw new ClientErrorException(Response.status(409).type(MediaType.TEXT_PLAIN)
+                    .entity("File changed on disk").build());
+        }
+        try {
+            java.nio.file.Path temp = Files.createTempFile(file.getParent(), ".quiff-", ".tmp");
+            try {
+                Files.write(temp, body == null ? new byte[0] : body);
+                Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } finally {
+                Files.deleteIfExists(temp);
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return Response.noContent().build();
+    }
+
+    private static String sha256(byte[] bytes) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     /** A file at a commit, or on disk for {@link #WORKTREE}. */
