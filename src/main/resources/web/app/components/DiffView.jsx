@@ -5,6 +5,7 @@ import { addExpanders } from './expanders.js';
 import { FileView } from './FileView.jsx';
 import { DocEditor } from './DocEditor.jsx';
 import { isEditable, renderLabel } from './render.js';
+import { confirmDiscard } from './unsaved.js';
 import { attachLineSelection } from './lineSelection.js';
 import { Thread, threadProps } from './Thread.jsx';
 import { Octicon, icons } from './Octicon.jsx';
@@ -73,11 +74,18 @@ export function DiffView({ index, file, head, base, viewed, onViewed, placed, st
   const [threadSlots, setThreadSlots] = useState(new Map());
   // The line the Source view should scroll to and highlight, { line, seq }.
   const [sourceLine, setSourceLine] = useState(null);
-  // The Edit view has text that is not saved yet.
-  const unsaved = useRef(false);
+  // The view toggle and the file view live in diff2html's DOM, which every draw replaces. They are created once and
+  // moved into each new drawing, so the components portaled into them (an open editor) stay mounted.
+  const toggleSlot = useRef(null);
+  const viewSlot = useRef(null);
+  // The last "go to line" request handled: a redraw must not repeat it.
+  const handledGoTo = useRef(null);
   // The file drawn last: a redraw of the same file (the reload after a save) keeps the current view.
   const drawn = useRef(null);
   useEffect(() => {
+    // Moving the file view out of the DOM blurs it: remember the focused field and its cursor to restore after.
+    const focused = viewSlot.current?.contains(document.activeElement) ? document.activeElement : null;
+    const cursor = focused && 'selectionStart' in focused ? [focused.selectionStart, focused.selectionEnd, focused.scrollTop] : null;
     const ui = new Diff2HtmlUI(container.current, [file], CONFIG);
     ui.draw();
     ui.highlightCode();
@@ -89,12 +97,17 @@ export function DiffView({ index, file, head, base, viewed, onViewed, placed, st
     checkbox?.addEventListener('change', e => onViewed(index, e.target.checked));
     if (viewed && checkbox && !checkbox.checked) checkbox.click();
 
-    const toggle = document.createElement('div');
-    toggle.className = 'view-toggle';
+    if (!toggleSlot.current) {
+      toggleSlot.current = Object.assign(document.createElement('div'), { className: 'view-toggle' });
+      viewSlot.current = Object.assign(document.createElement('div'), { className: 'file-view' });
+    }
+    const toggle = toggleSlot.current, view = viewSlot.current;
     wrapper.querySelector('.d2h-file-collapse').before(toggle);
-    const view = document.createElement('div');
-    view.className = 'file-view';
     wrapper.append(view);
+    if (focused?.isConnected) {
+      focused.focus({ preventScroll: true });
+      if (cursor) { [focused.selectionStart, focused.selectionEnd, focused.scrollTop] = cursor; }
+    }
     setSlots({ wrapper, toggle, view, hljs: ui.hljs, lang: wrapper.dataset.lang, tbody: wrapper.querySelector('.d2h-diff-tbody') });
     const same = drawn.current === fileName(file);
     drawn.current = fileName(file);
@@ -116,7 +129,9 @@ export function DiffView({ index, file, head, base, viewed, onViewed, placed, st
   // Go to a line of the compare side (base side for deleted files): its row in the diff when the diff shows it,
   // otherwise the Source view, which has every line.
   useEffect(() => {
-    if (!goTo || !slots || file.isBinary) return;
+    if (!goTo || !slots || file.isBinary || handledGoTo.current === goTo.seq) return;
+    handledGoTo.current = goTo.seq;
+    if (mode === 'edit' && !confirmDiscard(fileName(file))) return;
     const collapsed = slots.wrapper.querySelector('.d2h-file-diff')?.classList.contains('d2h-d-none');
     const row = mode === 'diff' && !collapsed && slots.tbody && lineRow(slots.tbody, file.isDeleted ? 'old' : 'new', goTo.line, true);
     if (!row) {
@@ -172,8 +187,7 @@ export function DiffView({ index, file, head, base, viewed, onViewed, placed, st
   };
 
   const changeMode = next => {
-    if (mode === 'edit' && next !== 'edit' && unsaved.current && !confirm('Discard unsaved changes?')) return;
-    if (next !== 'edit') unsaved.current = false;
+    if (mode === 'edit' && next !== 'edit' && !confirmDiscard(fileName(file))) return;
     setMode(next);
   };
 
@@ -183,7 +197,7 @@ export function DiffView({ index, file, head, base, viewed, onViewed, placed, st
       <div ref={container} />
       {slots && createPortal(<ViewToggle mode={mode} rendered={renderLabel(file)} editable={isEditable(file, head)} onChange={changeMode} />, slots.toggle)}
       {slots && mode === 'edit' && createPortal(
-        <DocEditor file={file} hljs={slots.hljs} onSaved={onSaved} onDirty={dirty => { unsaved.current = dirty; }} />, slots.view)}
+        <DocEditor file={file} hljs={slots.hljs} onSaved={onSaved} />, slots.view)}
       {slots && mode !== 'diff' && mode !== 'edit' && createPortal(
         <FileView file={file} head={head} base={base} mode={mode} hljs={slots.hljs} lang={slots.lang}
           goToLine={mode === 'source' ? sourceLine : null} />, slots.view)}

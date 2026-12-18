@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { fileName, WORKTREE } from './api.js';
 import { rawUrl, renderDocument, renderKind } from './render.js';
+import { setUnsaved } from './unsaved.js';
 
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
 
@@ -17,12 +18,18 @@ async function load(path) {
   const response = await fetch(rawUrl(WORKTREE, path));
   if (!response.ok) throw new Error(await response.text() || response.statusText);
   const bytes = await response.arrayBuffer();
-  const text = new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes);
+  let text;
+  try {
+    // fatal: a file in another encoding would be rewritten with replacement characters on save.
+    text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+  } catch {
+    throw new Error('This file is not UTF-8, so it can\'t be edited here.');
+  }
   return { text: text.replaceAll('\r\n', '\n'), crlf: text.includes('\r\n'), sha: await sha256(bytes) };
 }
 
-// onSaved(): the file was written. onDirty(boolean): the text started or stopped differing from the file.
-export function DocEditor({ file, hljs, onSaved, onDirty }) {
+// onSaved(): the file was written. Unsaved text is registered in unsaved.js, which asks before it is dropped.
+export function DocEditor({ file, hljs, onSaved }) {
   const path = fileName(file);
   const kind = renderKind(file);
   const [loaded, setLoaded] = useState(null);
@@ -37,14 +44,8 @@ export function DocEditor({ file, hljs, onSaved, onDirty }) {
   useEffect(reload, [path]);
 
   const dirty = loaded !== null && text !== loaded.text;
-  useEffect(() => onDirty?.(dirty), [dirty]);
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = e => { e.preventDefault(); e.returnValue = ''; };
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [dirty]);
-  useEffect(() => () => onDirty?.(false), []);
+  useEffect(() => setUnsaved(path, dirty), [dirty, path]);
+  useEffect(() => () => setUnsaved(path, false), [path]);
 
   // Re-render the preview shortly after the last keystroke.
   useEffect(() => {

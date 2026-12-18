@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.security.MessageDigest;
 import java.util.HexFormat;
 
@@ -100,5 +101,28 @@ class SaveFileTest {
                 .header(HEADER, sha(before)).queryParam("path", "docs/guide.md").body("evil\n")
                 .put("/api/file").then().statusCode(403);
         assertEquals(before, read("docs/guide.md"));
+    }
+
+    @Test
+    void refuses_foreign_origin_on_path_variants() throws Exception {
+        String before = read("docs/guide.md");
+        for (String url : new String[] { "/api/file/", "/api/file;x=1" }) {
+            given().header("Origin", "https://evil.example").contentType("text/plain; charset=utf-8")
+                    .header(HEADER, sha(before)).queryParam("path", "docs/guide.md").body("evil\n")
+                    .put(url).then().statusCode(403);
+            given().contentType("text/plain; charset=utf-8")
+                    .header(HEADER, sha(before)).queryParam("path", "docs/guide.md").body("evil\n")
+                    .put(url).then().statusCode(403);
+        }
+        assertEquals(before, read("docs/guide.md"));
+    }
+
+    @Test
+    void keeps_file_permissions() throws Exception {
+        var file = DocsRepoResource.repo.resolve("docs/guide.md");
+        Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-r--r--"));
+        fromPage().header(HEADER, sha(read("docs/guide.md"))).queryParam("path", "docs/guide.md").body("# Perms\n")
+                .put("/api/file").then().statusCode(204);
+        assertEquals("rw-r--r--", PosixFilePermissions.toString(Files.getPosixFilePermissions(file)));
     }
 }

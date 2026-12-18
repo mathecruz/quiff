@@ -5,6 +5,7 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.PosixFileAttributeView;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
@@ -26,12 +27,15 @@ import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.QueryParam;
+import jakarta.ws.rs.ForbiddenException;
+import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
 import io.quarkus.runtime.annotations.RegisterForReflection;
+import io.vertx.core.http.HttpServerRequest;
 
 @Path("/api")
 public class CompareResource {
@@ -115,7 +119,12 @@ public class CompareResource {
     @Path("/file")
     @Consumes(MediaType.TEXT_PLAIN)
     public Response save(@QueryParam("path") String path, @HeaderParam("X-Quiff-Expected-SHA256") String expected,
-            byte[] body) {
+            @HeaderParam("Origin") String origin, @Context HttpServerRequest request, byte[] body) {
+        // OriginFilter already refuses other origins; checked again here so no route spelling can skip it.
+        int port = request.localAddress().port();
+        if (!("http://localhost:" + port).equals(origin) && !("http://127.0.0.1:" + port).equals(origin)) {
+            throw new ForbiddenException("Forbidden origin: " + origin);
+        }
         if (expected == null || expected.isBlank()) {
             throw new BadRequestException("Missing X-Quiff-Expected-SHA256");
         }
@@ -135,6 +144,10 @@ public class CompareResource {
             java.nio.file.Path temp = Files.createTempFile(file.getParent(), ".quiff-", ".tmp");
             try {
                 Files.write(temp, body == null ? new byte[0] : body);
+                // The temp file is created private (rw-------); give it the original's permissions.
+                if (Files.getFileAttributeView(file, PosixFileAttributeView.class) != null) {
+                    Files.setPosixFilePermissions(temp, Files.getPosixFilePermissions(file));
+                }
                 Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
             } finally {
                 Files.deleteIfExists(temp);

@@ -16,7 +16,9 @@ public class OriginFilter {
         filters.register(rc -> {
             String path = rc.normalizedPath();
             String origin = rc.request().getHeader("Origin");
-            boolean save = path.equals("/api/file") && rc.request().method() == HttpMethod.PUT;
+            // Any write to /api/file, including spellings the router also accepts ("/api/file/", "/api/file;x").
+            HttpMethod method = rc.request().method();
+            boolean save = path.startsWith("/api/file") && method != HttpMethod.GET && method != HttpMethod.HEAD;
             boolean guarded = path.startsWith("/api/ask") || path.startsWith("/mcp");
             if (save || (origin != null && guarded)) {
                 int port = rc.request().localAddress().port();

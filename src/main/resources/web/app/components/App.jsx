@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { confirmDiscard } from './unsaved.js';
 import { parse } from 'diff2html';
 import { WORKTREE, api, sortFiles } from './api.js';
 import { RefPicker, pickRef } from './RefPicker.jsx';
@@ -159,7 +160,8 @@ export function App() {
       <h1>Comparing changes {refs && <span class="lead">— {refs.repository}</span>}</h1>
       <p class="lead">Choose two refs to see what changed. "Working tree" includes staged, unstaged and untracked files.</p>
 
-      {range && <RefPicker refs={refs} range={range} onChange={setRange} onRefresh={() => setReloads(n => n + 1)} />}
+      {range && <RefPicker refs={refs} range={range} onChange={change => confirmDiscard() && setRange(change)}
+        onRefresh={() => confirmDiscard() && setReloads(n => n + 1)} />}
 
       <Summary data={data} files={files} />
 
