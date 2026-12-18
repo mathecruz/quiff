@@ -36,7 +36,7 @@ function GutterMarks({ changes }) {
   const top = line => `${PADDING_TOP + (line - 1) * LINE_HEIGHT}px`;
   return changes.map(({ start, count, removed }) => count > 0
     ? <div key={start} class="gutter-added" style={{ top: top(start), height: `${count * LINE_HEIGHT}px` }} />
-    : <div key={start} class="gutter-deleted" style={{ top: top(start) }} title={removed.join('\n')} />);
+    : <div key={start} class="gutter-deleted" style={{ top: top(start) }} title={removed.join('\n').trim()} />);
 }
 
 // goToLine: { line, seq } to scroll to and highlight in the Source view; lines past the end go to the last line.
@@ -67,7 +67,7 @@ export function FileView({ file, head, base, mode, hljs, lang, goToLine }) {
 
   const html = useMemo(() => {
     if (text === undefined || preview) return null;
-    return mode === 'rendered' ? renderDocument(kind, text, ref, path, hljs) : highlight(hljs, text, lang);
+    return mode === 'rendered' ? renderDocument(kind, text, ref, path, hljs, changes) : highlight(hljs, text, lang);
   }, [text, mode]);
 
   if (file.isBinary) return <div class="file-view-message">Binary file not shown.</div>;

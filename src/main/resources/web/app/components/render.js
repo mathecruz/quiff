@@ -4,6 +4,7 @@ import Asciidoctor from '@asciidoctor/core';
 import DOMPurify from 'dompurify';
 import { highlight } from './expanders.js';
 import { WORKTREE } from './api.js';
+import { changedBlocks, tokenLines } from './changes.js';
 
 const KINDS = [
   [/\.(md|markdown)$/i, 'markdown'],
@@ -46,17 +47,116 @@ function repoPath(dir, href) {
 
 let asciidoctor;
 
-// 'secure' leaves include:: directives as links and ignores attributes that would read files.
-function asciidocToHtml(text) {
+const OPTIONS = { safe: 'secure', attributes: { showtitle: true } };
+
+// 'secure' leaves include:: directives as links and ignores attributes that would read files. With `lines`, every
+// block gets the role quiff-line-<n>, n being the line it starts on (see tagAsciidocLines).
+function asciidocToHtml(text, lines = false) {
   asciidoctor ??= Asciidoctor();
-  return asciidoctor.convert(text, { safe: 'secure', attributes: { showtitle: true } });
+  if (!lines) return asciidoctor.convert(text, OPTIONS);
+  const doc = asciidoctor.load(text, { ...OPTIONS, sourcemap: true });
+  for (const block of doc.findBy()) {
+    const line = block.getLineNumber?.();
+    if (line) block.addRole('quiff-line-' + line);
+  }
+  return doc.convert();
+}
+
+// Markdown as HTML with an empty <span data-ql="n"> before each top-level block, n being the line it starts on. The
+// document is still rendered in one piece, so raw HTML that spans blocks (<details>…</details>) stays intact.
+function markdownWithLines(text) {
+  const tokens = marked.lexer(text);
+  tokenLines(tokens);
+  const tagged = Object.assign([], { links: tokens.links });
+  for (const token of tokens) {
+    if (token.type !== 'space' && token.type !== 'html') {
+      const sentinel = `<span data-ql="${token.line}"></span>`;
+      tagged.push({ type: 'html', block: true, pre: false, raw: sentinel, text: sentinel });
+    }
+    tagged.push(token);
+  }
+  return { html: marked.parser(tagged), tokens };
+}
+
+// Moves the line numbers left by markdownWithLines onto the blocks as data-line, list items and table rows included.
+function tagMarkdownLines(body, tokens) {
+  const byLine = new Map(tokens.filter(t => t.line !== undefined).map(t => [t.line, t]));
+  body.querySelectorAll('span[data-ql]').forEach(sentinel => {
+    const block = sentinel.nextElementSibling;
+    const token = byLine.get(Number(sentinel.dataset.ql));
+    sentinel.remove();
+    if (!block || !token) return;
+    block.dataset.line = token.line;
+    if (token.type === 'list') {
+      block.querySelectorAll(':scope > li').forEach((li, i) => { if (token.items[i]) li.dataset.line = token.items[i].line; });
+    }
+    if (token.type === 'table') {
+      block.querySelectorAll('tr').forEach((tr, i) => { if (token.rowLines[i]) tr.dataset.line = token.rowLines[i]; });
+    }
+  });
+}
+
+function tagAsciidocLines(body) {
+  body.querySelectorAll('[class*="quiff-line-"]').forEach(element => {
+    const role = [...element.classList].find(c => c.startsWith('quiff-line-'));
+    element.classList.remove(role);
+    if (!element.classList.length) element.removeAttribute('class');
+    element.dataset.line ??= role.slice('quiff-line-'.length);
+  });
+}
+
+// A red mark where lines were deleted, its title the deleted text. It goes inside the block (a first cell for table
+// rows, which may hold nothing else) so the HTML stays valid when it is parsed again.
+function deletedMark(removed) {
+  const mark = document.createElement('span');
+  mark.className = 'change-deleted';
+  mark.title = removed.join('\n').trim();
+  return mark;
+}
+
+// Green bars on the blocks holding added or changed lines, red marks where lines were deleted (see changedBlocks).
+function markChanges(body, changes, text) {
+  const blocks = [...body.querySelectorAll('[data-line]')];
+  const lines = text.split('\n');
+  const { added, deletedBefore, deletedAtEnd } = changedBlocks(blocks.map(b => Number(b.dataset.line)), lines.length, changes, lines);
+  blocks.forEach((element, i) => {
+    if (!added[i] && !deletedBefore.has(i)) return;
+    // A <pre> scrolls, which would clip marks drawn beside it, so they go on a wrapper.
+    let block = element;
+    if (element.tagName === 'PRE') {
+      block = document.createElement('div');
+      element.replaceWith(block);
+      block.append(element);
+    }
+    if (added[i]) block.classList.add('change-added');
+    if (deletedBefore.has(i)) {
+      const host = block.tagName === 'TR' ? block.firstElementChild : block;
+      host.classList.add('change-deleted-host');
+      host.prepend(deletedMark(deletedBefore.get(i)));
+    }
+  });
+  if (deletedAtEnd.length) {
+    const end = document.createElement('div');
+    end.className = 'change-deleted-host change-deleted-end';
+    end.append(deletedMark(deletedAtEnd));
+    body.append(end);
+  }
 }
 
 // Markdown or AsciiDoc as HTML for a .markdown-body. The file comes from the repository and may contain raw HTML,
-// so it is sanitized before anything else.
-export function renderDocument(kind, text, ref, path, hljs) {
+// so it is sanitized before anything else. With `changes` (see changes.js), changed blocks are marked.
+export function renderDocument(kind, text, ref, path, hljs, changes = null) {
   const body = document.createElement('div');
-  body.innerHTML = DOMPurify.sanitize(kind === 'asciidoc' ? asciidocToHtml(text) : marked.parse(text));
+  if (!changes) {
+    body.innerHTML = DOMPurify.sanitize(kind === 'asciidoc' ? asciidocToHtml(text) : marked.parse(text));
+  } else if (kind === 'asciidoc') {
+    body.innerHTML = DOMPurify.sanitize(asciidocToHtml(text, true));
+    tagAsciidocLines(body);
+  } else {
+    const { html, tokens } = markdownWithLines(text);
+    body.innerHTML = DOMPurify.sanitize(html);
+    tagMarkdownLines(body, tokens);
+  }
   const dir = folder(path);
   body.querySelectorAll('img[src]').forEach(img => {
     const file = repoPath(dir, img.getAttribute('src'));
@@ -75,6 +175,7 @@ export function renderDocument(kind, text, ref, path, hljs) {
     code.innerHTML = highlight(hljs, code.textContent, lang);
     code.classList.add('hljs');
   });
+  if (changes) markChanges(body, changes, text);
   return body.innerHTML;
 }
 

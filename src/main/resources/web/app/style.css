@@ -95,6 +95,18 @@ button:hover { background: var(--hover); }
 .file-source .code { flex: 1; }
 .file-source code.hljs { padding: 0; background: none; }
 .markdown-body { padding: 24px 32px; }
+/* Change markers in rendered documents: a green bar beside changed blocks, a red mark where lines were deleted. */
+.markdown-body .change-added, .markdown-body .change-deleted-host { position: relative; }
+.markdown-body .change-added::before { content: ''; position: absolute; left: -16px; top: 0; bottom: 0; width: 4px; border-radius: 2px; background: var(--add); }
+.markdown-body li.change-added::before { left: -36px; }
+/* Tables scroll, which clips anything drawn beside a row, so a row's marks sit inside its first cell. */
+.markdown-body tr.change-added { position: static; }
+.markdown-body tr.change-added::before { content: none; }
+.markdown-body tr.change-added > :first-child { box-shadow: inset 4px 0 0 var(--add); }
+.markdown-body .change-deleted { position: absolute; left: -20px; top: -12px; width: 10px; height: 10px; background: var(--del); clip-path: polygon(0 0, 100% 50%, 0 100%); cursor: help; }
+.markdown-body li > .change-deleted { left: -40px; }
+.markdown-body :is(td, th) > .change-deleted { left: 0; top: -5px; }
+.markdown-body .change-deleted-end { height: 1px; }
 /* AsciiDoc admonitions (NOTE, TIP, WARNING...), drawn like GitHub's Markdown alerts. */
 .markdown-body .admonitionblock { margin-bottom: 16px; padding: 8px 16px; border-left: 4px solid var(--accent); }
 .markdown-body .admonitionblock table, .markdown-body .admonitionblock tr, .markdown-body .admonitionblock td { display: block; margin: 0; padding: 0; border: 0; background: none; }
