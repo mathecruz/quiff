@@ -71,6 +71,13 @@
         </exclusion>
       </exclusions>
     </dependency>
+    <!-- Line diffs for the Edit view's change markers. diff2html already pulls it in; quiff imports it directly. -->
+    <dependency>
+      <groupId>org.mvnpm</groupId>
+      <artifactId>diff</artifactId>
+      <version>5.1.0</version>
+      <scope>provided</scope>
+    </dependency>
     <dependency>
       <groupId>org.mvnpm</groupId>
       <artifactId>highlight.js</artifactId>
