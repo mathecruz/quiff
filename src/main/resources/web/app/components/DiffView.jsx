@@ -3,7 +3,8 @@ import { createPortal } from 'preact/compat';
 import { Diff2HtmlUI } from 'diff2html/lib-esm/ui/js/diff2html-ui';
 import { addExpanders } from './expanders.js';
 import { FileView } from './FileView.jsx';
-import { renderLabel } from './render.js';
+import { DocEditor } from './DocEditor.jsx';
+import { isEditable, renderLabel } from './render.js';
 import { attachLineSelection } from './lineSelection.js';
 import { Thread, threadProps } from './Thread.jsx';
 import { Octicon, icons } from './Octicon.jsx';
@@ -31,8 +32,9 @@ export function currentFileIndex(count) {
   return -1;
 }
 
-function ViewToggle({ mode, rendered, onChange }) {
-  const modes = [['diff', 'Diff'], ['source', 'Source'], ...(rendered ? [['rendered', rendered]] : [])];
+function ViewToggle({ mode, rendered, editable, onChange }) {
+  const modes = [['diff', 'Diff'], ['source', 'Source'], ...(rendered ? [['rendered', rendered]] : []),
+    ...(editable ? [['edit', 'Edit']] : [])];
   return modes.map(([value, label]) => (
     <button key={value} class={mode === value ? 'selected' : ''} aria-pressed={mode === value} onClick={() => onChange(value)}>
       {label}
@@ -63,7 +65,7 @@ function lineRow(tbody, side, number, expanded = false) {
 // the "Ask Claude" button and line threads are portals into slots added to diff2html's DOM.
 // placed: this file's line threads, [{ thread, afterLine, side }] (see anchorThreads).
 // goTo: a "go to line" request for this file, { line, seq } (see GoToLine), or null.
-export function DiffView({ index, file, head, base, viewed, onViewed, placed, store, context, status, onNewThread, goTo }) {
+export function DiffView({ index, file, head, base, viewed, onViewed, placed, store, context, status, onNewThread, goTo, onSaved }) {
   const container = useRef();
   const [slots, setSlots] = useState(null);
   const [mode, setMode] = useState('diff');
@@ -71,6 +73,10 @@ export function DiffView({ index, file, head, base, viewed, onViewed, placed, st
   const [threadSlots, setThreadSlots] = useState(new Map());
   // The line the Source view should scroll to and highlight, { line, seq }.
   const [sourceLine, setSourceLine] = useState(null);
+  // The Edit view has text that is not saved yet.
+  const unsaved = useRef(false);
+  // The file drawn last: a redraw of the same file (the reload after a save) keeps the current view.
+  const drawn = useRef(null);
   useEffect(() => {
     const ui = new Diff2HtmlUI(container.current, [file], CONFIG);
     ui.draw();
@@ -90,7 +96,9 @@ export function DiffView({ index, file, head, base, viewed, onViewed, placed, st
     view.className = 'file-view';
     wrapper.append(view);
     setSlots({ wrapper, toggle, view, hljs: ui.hljs, lang: wrapper.dataset.lang, tbody: wrapper.querySelector('.d2h-diff-tbody') });
-    setMode('diff');
+    const same = drawn.current === fileName(file);
+    drawn.current = fileName(file);
+    if (!same) setMode('diff');
     setSelection(null);
     setSourceLine(null);
 
@@ -163,12 +171,20 @@ export function DiffView({ index, file, head, base, viewed, onViewed, placed, st
     setSelection(null);
   };
 
+  const changeMode = next => {
+    if (mode === 'edit' && next !== 'edit' && unsaved.current && !confirm('Discard unsaved changes?')) return;
+    if (next !== 'edit') unsaved.current = false;
+    setMode(next);
+  };
+
   const byId = new Map((placed ?? []).map(p => [p.thread.id, p.thread]));
   return (
     <div id={diffId(index)}>
       <div ref={container} />
-      {slots && createPortal(<ViewToggle mode={mode} rendered={renderLabel(file)} onChange={setMode} />, slots.toggle)}
-      {slots && mode !== 'diff' && createPortal(
+      {slots && createPortal(<ViewToggle mode={mode} rendered={renderLabel(file)} editable={isEditable(file, head)} onChange={changeMode} />, slots.toggle)}
+      {slots && mode === 'edit' && createPortal(
+        <DocEditor file={file} hljs={slots.hljs} onSaved={onSaved} onDirty={dirty => { unsaved.current = dirty; }} />, slots.view)}
+      {slots && mode !== 'diff' && mode !== 'edit' && createPortal(
         <FileView file={file} head={head} base={base} mode={mode} hljs={slots.hljs} lang={slots.lang}
           goToLine={mode === 'source' ? sourceLine : null} />, slots.view)}
       {askSlot && selection && createPortal(

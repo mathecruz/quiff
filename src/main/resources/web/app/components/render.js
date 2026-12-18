@@ -3,6 +3,7 @@ import { marked } from 'marked';
 import Asciidoctor from '@asciidoctor/core';
 import DOMPurify from 'dompurify';
 import { highlight } from './expanders.js';
+import { WORKTREE } from './api.js';
 
 const KINDS = [
   [/\.(md|markdown)$/i, 'markdown'],
@@ -20,6 +21,12 @@ export function renderKind(file) {
 export function renderLabel(file) {
   const kind = renderKind(file);
   return kind === 'html' ? 'Preview' : kind ? 'Rendered' : null;
+}
+
+/** Markdown and AsciiDoc files of the working tree can be edited and saved (see DocEditor.jsx). */
+export function isEditable(file, head) {
+  const kind = renderKind(file);
+  return head === WORKTREE && !file.isDeleted && (kind === 'markdown' || kind === 'asciidoc');
 }
 
 export function rawUrl(ref, path) {

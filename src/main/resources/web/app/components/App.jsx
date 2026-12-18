@@ -37,6 +37,10 @@ export function App() {
   // The selected base, compare and "Hide whitespace"; any change reloads the compare.
   const [range, setRange] = useState(null);
   const [reloads, setReloads] = useState(0);
+  // After a save the compare reloads quietly: the diffs stay mounted (no "Loading…"), so the Edit view and the scroll
+  // position survive.
+  const quietReload = useRef(false);
+  const reload = () => { quietReload.current = true; setReloads(n => n + 1); };
   // { data, files } once loaded; the previous result stays visible while the next one loads.
   const [result, setResult] = useState({});
   const [tab, setTab] = useState('files');
@@ -72,7 +76,8 @@ export function App() {
     const params = new URLSearchParams({ base: range.base, head: range.head });
     if (range.ws) params.set('w', 'true');
     history.replaceState(null, '', '?' + params);
-    setResult(r => ({ ...r, loading: true }));
+    if (!quietReload.current) setResult(r => ({ ...r, loading: true }));
+    quietReload.current = false;
     api('/api/compare?' + params).then(data => {
       if (stale) return;
       const files = sortFiles(parse(data.diff, { matching: 'lines' }));
@@ -141,7 +146,7 @@ export function App() {
   else if (files && !files.length) diff = <div class="empty">No changes between these refs.</div>;
   else if (files) diff = files.map((file, index) => <DiffView key={index} index={index} file={file} head={data.head} base={data.mergeBase} viewed={viewed.has(index)} onViewed={onViewed}
     placed={placed.get(index) ?? NO_THREADS} store={store} context={askContext} status={status} onNewThread={onNewThread}
-    goTo={goTo?.index === index ? goTo : null} />);
+    goTo={goTo?.index === index ? goTo : null} onSaved={reload} />);
 
   // Both panels stay mounted so switching tabs keeps expanded context and "Viewed" checkboxes.
   const tabButton = (name, label, count) => (

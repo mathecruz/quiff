@@ -11,7 +11,7 @@
 - Three-dot compare, like GitHub: shows what compare adds since it forked from base.
 - Unified diff, file tree with filter, "Viewed" checkboxes, hide whitespace, commits tab.
 - View a whole file as source, Markdown and AsciiDoc rendered, or a preview of an HTML page with its CSS (scripts
-  never run).
+  never run), and edit Markdown/AsciiDoc next to a live preview (Working tree only).
 - Ask Claude about selected lines or the whole change while you review (optional, see below).
 - Listens on `localhost:8790` only.
 
